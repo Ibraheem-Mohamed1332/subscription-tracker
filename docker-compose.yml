@@ -15,7 +15,7 @@ services:
       - ./api/src/db/migrations:/docker-entrypoint-initdb.d/migrations:ro
       - ./api/src/db/seed:/docker-entrypoint-initdb.d/seed:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ibraheem -d subscription_tracker}"]
+      test: ["CMD-SHELL", "pg_isready -U ibraheem -d subscription_tracker"]
       interval: 5s
       timeout: 5s
       retries: 10
