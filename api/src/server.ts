@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import { pool } from "./db/pool.js";
 import { errorHandler } from "./middleware/error-handler.js";
@@ -6,7 +8,7 @@ import { requestIdMiddleware } from "./middleware/request-id.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { env } from "./config/env.js";
 
-const app = express();
+export const app = express();
 
 app.use(requestIdMiddleware);
 app.use(express.json());
@@ -49,12 +51,17 @@ app.use((_request, response) => {
 });
 app.use(errorHandler);
 
-const server = app.listen(env.PORT);
+export function startServer(): void {
+  const server = app.listen(env.PORT);
+  const shutdown = async (): Promise<void> => {
+    server.close();
+    await pool.end();
+  };
 
-const shutdown = async (): Promise<void> => {
-  server.close();
-  await pool.end();
-};
+  process.on("SIGINT", () => void shutdown());
+  process.on("SIGTERM", () => void shutdown());
+}
 
-process.on("SIGINT", () => void shutdown());
-process.on("SIGTERM", () => void shutdown());
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startServer();
+}

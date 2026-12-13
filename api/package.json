@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/lib/auth-crypto.test.ts src/modules/auth/__tests__/auth.integration.test.ts",
     "db:migrate": "tsx src/db/run-sql.ts migrations",
     "db:seed": "tsx src/db/run-sql.ts seed",
     "db:verify-constraints": "tsx src/db/verify-constraints.ts"
