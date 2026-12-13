@@ -1,0 +1,313 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import { pool } from "../../../db/pool.js";
+import { app } from "../../../server.js";
+
+interface AuthResponseBody {
+  access_token: string;
+  user: { id: string };
+}
+
+interface SubscriptionResponseBody {
+  id: string;
+  name: string;
+  status: string;
+  is_trial: boolean;
+  price_minor: number | null;
+  trial_ends_at: string | null;
+  canceled_at: string | null;
+}
+
+interface SubscriptionListBody {
+  data: SubscriptionResponseBody[];
+  pagination: {
+    next_cursor: string | null;
+    has_more: boolean;
+  };
+}
+
+const emailA = `subscriptions-test-a-${randomUUID()}@example.test`;
+const emailB = `subscriptions-test-b-${randomUUID()}@example.test`;
+const testEmails = [emailA, emailB];
+const password = "integration-test-password";
+let server: ReturnType<typeof app.listen> | undefined;
+let baseUrl = "";
+
+before(async () => {
+  server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => {
+    server?.once("error", reject);
+    server?.once("listening", resolve);
+  });
+
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Test HTTP server did not bind to a TCP port");
+  }
+  baseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+after(async () => {
+  try {
+    await pool.query(
+      `DELETE FROM subscriptions
+       WHERE user_id IN (SELECT id FROM users WHERE email = ANY($1::text[]))`,
+      [testEmails],
+    );
+    await pool.query("DELETE FROM users WHERE email = ANY($1::text[])", [testEmails]);
+  } finally {
+    if (server?.listening) {
+      await new Promise<void>((resolve, reject) => {
+        server?.close((error) => error ? reject(error) : resolve());
+      });
+    }
+    await pool.end();
+  }
+});
+
+test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", async () => {
+  const unauthenticated = await fetch(`${baseUrl}/api/v1/subscriptions`);
+  assert.equal(unauthenticated.status, 401);
+
+  const userA = await register(emailA);
+  const userB = await register(emailB);
+
+  const paid = await sendJson(
+    "POST",
+    "/api/v1/subscriptions",
+    userA.access_token,
+    {
+      is_trial: false,
+      name: "Paid plan",
+      category: "Entertainment",
+      billing_cycle: "monthly",
+      price_minor: 1299,
+      current_period_end: "2030-01-01",
+    },
+  );
+  assert.equal(paid.status, 201);
+  const paidSubscription = await paid.json() as SubscriptionResponseBody;
+  assert.equal(paidSubscription.is_trial, false);
+  assert.equal(paidSubscription.price_minor, 1299);
+  assert.equal(paidSubscription.status, "active");
+
+  const secondPaid = await sendJson(
+    "POST",
+    "/api/v1/subscriptions",
+    userA.access_token,
+    {
+      is_trial: false,
+      name: "Second paid plan",
+      category: "Entertainment",
+      billing_cycle: "yearly",
+      price_minor: 9999,
+      current_period_end: "2030-01-01",
+    },
+  );
+  assert.equal(secondPaid.status, 201);
+  const secondPaidSubscription = await secondPaid.json() as SubscriptionResponseBody;
+
+  const trial = await sendJson(
+    "POST",
+    "/api/v1/subscriptions",
+    userA.access_token,
+    {
+      is_trial: true,
+      name: "Trial plan",
+      category: "Entertainment",
+      current_period_end: "2030-01-01",
+      trial_ends_at: "2030-01-01T12:00:00Z",
+      post_trial_price_minor: 1499,
+      post_trial_cycle: "monthly",
+    },
+  );
+  assert.equal(trial.status, 201);
+  const trialSubscription = await trial.json() as SubscriptionResponseBody;
+  assert.equal(trialSubscription.is_trial, true);
+  assert.equal(trialSubscription.price_minor, null);
+  assert.ok(trialSubscription.trial_ends_at);
+
+  const invalidTrial = await sendJson(
+    "POST",
+    "/api/v1/subscriptions",
+    userA.access_token,
+    {
+      is_trial: true,
+      name: "Invalid trial",
+      category: "Entertainment",
+      current_period_end: "2030-01-01",
+      billing_cycle: "monthly",
+      price_minor: 499,
+      trial_ends_at: "2030-01-01T12:00:00Z",
+      post_trial_price_minor: 1499,
+      post_trial_cycle: "monthly",
+    },
+  );
+  assert.equal(invalidTrial.status, 422);
+
+  const firstPageResponse = await fetch(
+    `${baseUrl}/api/v1/subscriptions?category=Entertainment&is_trial=false&limit=1`,
+    { headers: bearer(userA.access_token) },
+  );
+  assert.equal(firstPageResponse.status, 200);
+  const firstPage = await firstPageResponse.json() as SubscriptionListBody;
+  assert.equal(firstPage.data.length, 1);
+  assert.equal(firstPage.data[0]?.is_trial, false);
+  assert.equal(firstPage.pagination.has_more, true);
+  assert.ok(firstPage.pagination.next_cursor);
+
+  const secondPageResponse = await fetch(
+    `${baseUrl}/api/v1/subscriptions?category=Entertainment&is_trial=false&limit=1&cursor=${encodeURIComponent(firstPage.pagination.next_cursor)}`,
+    { headers: bearer(userA.access_token) },
+  );
+  assert.equal(secondPageResponse.status, 200);
+  const secondPage = await secondPageResponse.json() as SubscriptionListBody;
+  assert.equal(secondPage.data.length, 1);
+  assert.equal(secondPage.pagination.has_more, false);
+
+  const getPaid = await fetch(
+    `${baseUrl}/api/v1/subscriptions/${paidSubscription.id}`,
+    { headers: bearer(userA.access_token) },
+  );
+  assert.equal(getPaid.status, 200);
+
+  const update = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${paidSubscription.id}`,
+    userA.access_token,
+    { name: "Updated paid plan" },
+  );
+  assert.equal(update.status, 200);
+  const updatedSubscription = await update.json() as SubscriptionResponseBody;
+  assert.equal(updatedSubscription.name, "Updated paid plan");
+
+  const invalidMergedUpdate = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${trialSubscription.id}`,
+    userA.access_token,
+    { price_minor: 500 },
+  );
+  assert.equal(invalidMergedUpdate.status, 422);
+
+  const paused = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${paidSubscription.id}/status`,
+    userA.access_token,
+    { status: "paused" },
+  );
+  assert.equal(paused.status, 200);
+  assert.equal((await paused.json() as SubscriptionResponseBody).status, "paused");
+
+  const resumed = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${paidSubscription.id}/status`,
+    userA.access_token,
+    { status: "active" },
+  );
+  assert.equal(resumed.status, 200);
+  assert.equal((await resumed.json() as SubscriptionResponseBody).status, "active");
+
+  const canceled = await sendJson(
+    "POST",
+    `/api/v1/subscriptions/${paidSubscription.id}/cancel`,
+    userA.access_token,
+  );
+  assert.equal(canceled.status, 200);
+  const canceledBody = await canceled.json() as {
+    subscription: SubscriptionResponseBody;
+  };
+  assert.equal(canceledBody.subscription.status, "canceled");
+  assert.ok(canceledBody.subscription.canceled_at);
+
+  const resumeCanceled = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${paidSubscription.id}/status`,
+    userA.access_token,
+    { status: "active" },
+  );
+  assert.equal(resumeCanceled.status, 409);
+
+  const foreignGet = await fetch(
+    `${baseUrl}/api/v1/subscriptions/${secondPaidSubscription.id}`,
+    { headers: bearer(userB.access_token) },
+  );
+  assert.equal(foreignGet.status, 404);
+
+  const foreignUpdate = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${secondPaidSubscription.id}`,
+    userB.access_token,
+    { name: "Foreign update" },
+  );
+  assert.equal(foreignUpdate.status, 404);
+
+  const foreignTransition = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${secondPaidSubscription.id}/status`,
+    userB.access_token,
+    { status: "paused" },
+  );
+  assert.equal(foreignTransition.status, 404);
+
+  const foreignDelete = await sendJson(
+    "DELETE",
+    `/api/v1/subscriptions/${secondPaidSubscription.id}`,
+    userB.access_token,
+  );
+  assert.equal(foreignDelete.status, 404);
+
+  const ownerCanStillRead = await fetch(
+    `${baseUrl}/api/v1/subscriptions/${secondPaidSubscription.id}`,
+    { headers: bearer(userA.access_token) },
+  );
+  assert.equal(ownerCanStillRead.status, 200);
+
+  const deleted = await sendJson(
+    "DELETE",
+    `/api/v1/subscriptions/${secondPaidSubscription.id}`,
+    userA.access_token,
+  );
+  assert.equal(deleted.status, 204);
+
+  const getDeleted = await fetch(
+    `${baseUrl}/api/v1/subscriptions/${secondPaidSubscription.id}`,
+    { headers: bearer(userA.access_token) },
+  );
+  assert.equal(getDeleted.status, 404);
+});
+
+async function register(email: string): Promise<AuthResponseBody> {
+  const response = await sendJson("POST", "/api/v1/auth/register", undefined, {
+    email,
+    password,
+    currency_code: "USD",
+    timezone: "UTC",
+  });
+  assert.equal(response.status, 201);
+  return await response.json() as AuthResponseBody;
+}
+
+async function sendJson(
+  method: string,
+  path: string,
+  accessToken?: string,
+  body?: unknown,
+): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (accessToken) {
+    headers.authorization = `Bearer ${accessToken}`;
+  }
+  if (body !== undefined) {
+    headers["content-type"] = "application/json";
+  }
+  return fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+
+function bearer(accessToken: string): HeadersInit {
+  return { authorization: `Bearer ${accessToken}` };
+}
