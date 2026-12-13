@@ -1,20 +1,53 @@
+import { randomUUID } from "node:crypto";
 import express from "express";
-import { Pool } from "pg";
+import { pool } from "./db/pool.js";
+import { errorHandler } from "./middleware/error-handler.js";
+import { requestIdMiddleware } from "./middleware/request-id.js";
+import { authRoutes } from "./modules/auth/auth.routes.js";
 import { env } from "./config/env.js";
 
 const app = express();
-const pool = new Pool({ connectionString: env.DATABASE_URL });
 
+app.use(requestIdMiddleware);
 app.use(express.json());
 
-app.get("/health", async (_request, response) => {
+const healthHandler: express.RequestHandler = async (_request, response) => {
   try {
     await pool.query("SELECT 1");
-    response.status(200).json({ status: "ok" });
+    response.status(200).json({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+    });
   } catch {
-    response.status(503).json({ status: "unavailable" });
+    response.status(503).json({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Service unavailable.",
+        details: [],
+        request_id: typeof response.locals.requestId === "string"
+          ? response.locals.requestId
+          : randomUUID(),
+      },
+    });
   }
+};
+
+app.get("/api/v1/health", healthHandler);
+app.get("/health", healthHandler);
+app.use("/api/v1/auth", authRoutes);
+app.use((_request, response) => {
+  response.status(404).json({
+    error: {
+      code: "RESOURCE_NOT_FOUND",
+      message: "Route not found.",
+      details: [],
+      request_id: typeof response.locals.requestId === "string"
+        ? response.locals.requestId
+        : randomUUID(),
+    },
+  });
 });
+app.use(errorHandler);
 
 const server = app.listen(env.PORT);
 
