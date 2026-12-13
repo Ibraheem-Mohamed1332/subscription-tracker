@@ -5,7 +5,9 @@ import express from "express";
 import { pool } from "./db/pool.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import { requestIdMiddleware } from "./middleware/request-id.js";
+import { requireAuth } from "./middleware/require-auth.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
+import { subscriptionRoutes } from "./modules/subscriptions/subscriptions.routes.js";
 import { env } from "./config/env.js";
 
 export const app = express();
@@ -37,6 +39,7 @@ const healthHandler: express.RequestHandler = async (_request, response) => {
 app.get("/api/v1/health", healthHandler);
 app.get("/health", healthHandler);
 app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/subscriptions", requireAuth, subscriptionRoutes);
 app.use((_request, response) => {
   response.status(404).json({
     error: {

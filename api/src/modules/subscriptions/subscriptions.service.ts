@@ -1,0 +1,280 @@
+import type { z } from "zod";
+import {
+  InvalidSubscriptionTransitionError,
+  SubscriptionInvariantError,
+  assertSubscriptionInvariant,
+  assertUpdatedSubscriptionInvariant,
+  transitionSubscriptionStatus,
+  type SubscriptionCreateInput,
+  type SubscriptionUpdateInput,
+} from "./subscriptions.domain.js";
+import {
+  InvalidSubscriptionCursorError,
+  subscriptionRepository,
+  type SubscriptionPage,
+  type SubscriptionRecord,
+} from "./subscriptions.repository.js";
+import {
+  SubscriptionListQuerySchema,
+  SubscriptionResponseSchema,
+  SubscriptionStatusUpdateRequestSchema,
+} from "../../schemas/subscriptions.schema.js";
+import type { ErrorDetail } from "../../schemas/common.schema.js";
+
+type SubscriptionListFilters = z.infer<typeof SubscriptionListQuerySchema>;
+type SubscriptionStatusUpdate = z.infer<typeof SubscriptionStatusUpdateRequestSchema>;
+type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;
+
+export interface SubscriptionRepositoryPort {
+  findUserCurrencyCode(userId: string): Promise<string | null>;
+  findById(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
+  listForUser(userId: string, filters: SubscriptionListFilters): Promise<SubscriptionPage>;
+  create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionRecord>;
+  update(
+    userId: string,
+    subscriptionId: string,
+    input: SubscriptionUpdateInput,
+  ): Promise<SubscriptionRecord | null>;
+  updateStatus(
+    userId: string,
+    subscriptionId: string,
+    input: SubscriptionStatusUpdate,
+  ): Promise<SubscriptionRecord | null>;
+  cancel(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
+  delete(userId: string, subscriptionId: string): Promise<boolean>;
+}
+
+export interface SubscriptionCancelResponse {
+  subscription: SubscriptionResponse;
+  archive: {
+    estimated_cumulative_savings_minor: number;
+    currency_code: string;
+    estimate_as_of: string;
+  };
+}
+
+export class SubscriptionServiceError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: string,
+    message: string,
+    readonly details: ErrorDetail[] = [],
+  ) {
+    super(message);
+    this.name = "SubscriptionServiceError";
+  }
+}
+
+export class SubscriptionService {
+  constructor(
+    private readonly repository: SubscriptionRepositoryPort = subscriptionRepository,
+  ) {}
+
+  async list(userId: string, filters: SubscriptionListFilters): Promise<{
+    data: SubscriptionResponse[];
+    pagination: SubscriptionPage["pagination"];
+  }> {
+    try {
+      const page = await this.repository.listForUser(userId, filters);
+      return {
+        data: page.data.map(toSubscriptionResponse),
+        pagination: page.pagination,
+      };
+    } catch (error) {
+      rethrowMappedError(error);
+    }
+  }
+
+  async create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionResponse> {
+    try {
+      return toSubscriptionResponse(await this.repository.create(userId, input));
+    } catch (error) {
+      rethrowMappedError(error);
+    }
+  }
+
+  async get(userId: string, subscriptionId: string): Promise<SubscriptionResponse> {
+    const subscription = await this.repository.findById(userId, subscriptionId);
+    if (!subscription) {
+      throw notFoundError();
+    }
+    return toSubscriptionResponse(subscription);
+  }
+
+  async update(
+    userId: string,
+    subscriptionId: string,
+    input: SubscriptionUpdateInput,
+  ): Promise<SubscriptionResponse> {
+    const current = await this.repository.findById(userId, subscriptionId);
+    if (!current) {
+      throw notFoundError();
+    }
+
+    try {
+      assertUpdatedSubscriptionInvariant(current, input);
+      transitionSubscriptionStatus(current.status, current.status, current.is_trial);
+    } catch (error) {
+      rethrowMappedError(error);
+    }
+
+    try {
+      const updated = await this.repository.update(userId, subscriptionId, input);
+      if (!updated) {
+        throw notFoundError();
+      }
+      return toSubscriptionResponse(updated);
+    } catch (error) {
+      rethrowMappedError(error);
+    }
+  }
+
+  async updateStatus(
+    userId: string,
+    subscriptionId: string,
+    input: SubscriptionStatusUpdate,
+  ): Promise<SubscriptionResponse> {
+    const current = await this.repository.findById(userId, subscriptionId);
+    if (!current) {
+      throw notFoundError();
+    }
+
+    try {
+      transitionSubscriptionStatus(current.status, input.status, current.is_trial);
+      assertSubscriptionInvariant(current);
+    } catch (error) {
+      rethrowMappedError(error);
+    }
+
+    try {
+      const updated = await this.repository.updateStatus(userId, subscriptionId, input);
+      if (!updated) {
+        throw notFoundError();
+      }
+      return toSubscriptionResponse(updated);
+    } catch (error) {
+      rethrowMappedError(error);
+    }
+  }
+
+  async cancel(userId: string, subscriptionId: string): Promise<SubscriptionCancelResponse> {
+    const current = await this.repository.findById(userId, subscriptionId);
+    if (!current) {
+      throw notFoundError();
+    }
+
+    let subscription = current;
+    if (current.status !== "canceled") {
+      try {
+        transitionSubscriptionStatus(current.status, "canceled", current.is_trial);
+        const canceled = await this.repository.cancel(userId, subscriptionId);
+        if (!canceled) {
+          throw notFoundError();
+        }
+        subscription = canceled;
+      } catch (error) {
+        rethrowMappedError(error);
+      }
+    }
+
+    const currencyCode = await this.repository.findUserCurrencyCode(userId);
+    if (!currencyCode) {
+      throw notFoundError();
+    }
+    if (!subscription.canceled_at) {
+      throw new SubscriptionServiceError(
+        500,
+        "INTERNAL_ERROR",
+        "Canceled subscription is missing its cancellation timestamp.",
+      );
+    }
+
+    return {
+      subscription: toSubscriptionResponse(subscription),
+      archive: {
+        estimated_cumulative_savings_minor: 0,
+        currency_code: currencyCode,
+        estimate_as_of: subscription.canceled_at.toISOString(),
+      },
+    };
+  }
+
+  async delete(userId: string, subscriptionId: string): Promise<void> {
+    if (!(await this.repository.delete(userId, subscriptionId))) {
+      throw notFoundError();
+    }
+  }
+}
+
+function toSubscriptionResponse(record: SubscriptionRecord): SubscriptionResponse {
+  return {
+    id: record.id,
+    user_id: record.user_id,
+    preset_id: record.preset_id,
+    name: record.name,
+    category: record.category,
+    notes: record.notes,
+    cancel_url_override: record.cancel_url_override,
+    status: record.status,
+    billing_cycle: record.billing_cycle,
+    price_minor: toSafeMinorAmount(record.price_minor),
+    current_period_end: record.current_period_end,
+    billing_anchor_date: record.billing_anchor_date,
+    is_trial: record.is_trial,
+    trial_ends_at: record.trial_ends_at?.toISOString() ?? null,
+    post_trial_price_minor: toSafeMinorAmount(record.post_trial_price_minor),
+    post_trial_cycle: record.post_trial_cycle,
+    value_rating: record.value_rating,
+    canceled_at: record.canceled_at?.toISOString() ?? null,
+    created_at: record.created_at.toISOString(),
+    updated_at: record.updated_at.toISOString(),
+  };
+}
+
+function toSafeMinorAmount(value: string | null): number | null {
+  if (value === null) {
+    return null;
+  }
+  const amount = Number(value);
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new Error("Stored subscription amount is outside the safe integer range");
+  }
+  return amount;
+}
+
+function notFoundError(): SubscriptionServiceError {
+  return new SubscriptionServiceError(404, "RESOURCE_NOT_FOUND", "Resource not found.");
+}
+
+function rethrowMappedError(error: unknown): never {
+  if (error instanceof SubscriptionServiceError) {
+    throw error;
+  }
+  if (error instanceof InvalidSubscriptionTransitionError) {
+    throw new SubscriptionServiceError(
+      409,
+      "STATE_CONFLICT",
+      "The requested subscription state transition is not allowed.",
+      [{ field: "status", message: error.message }],
+    );
+  }
+  if (error instanceof SubscriptionInvariantError) {
+    throw new SubscriptionServiceError(
+      422,
+      "VALIDATION_ERROR",
+      "Subscription fields violate trial or paid subscription rules.",
+      [{ field: "subscription", message: error.message }],
+    );
+  }
+  if (error instanceof InvalidSubscriptionCursorError) {
+    throw new SubscriptionServiceError(
+      422,
+      "VALIDATION_ERROR",
+      "Subscription cursor is invalid.",
+      [{ field: "cursor", message: error.message }],
+    );
+  }
+  throw error;
+}
+
+export const subscriptionService = new SubscriptionService();

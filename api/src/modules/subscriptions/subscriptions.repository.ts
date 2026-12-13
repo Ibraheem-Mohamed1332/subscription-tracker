@@ -76,6 +76,14 @@ export class InvalidSubscriptionCursorError extends Error {
 }
 
 export class SubscriptionRepository {
+  async findUserCurrencyCode(userId: string): Promise<string | null> {
+    const result = await pool.query<{ currency_code: string } & QueryResultRow>(
+      "SELECT currency_code FROM users WHERE id = $1",
+      [userId],
+    );
+    return result.rows[0]?.currency_code ?? null;
+  }
+
   async findById(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null> {
     const result = await pool.query<SubscriptionRecord>(
       `SELECT ${subscriptionColumns}
