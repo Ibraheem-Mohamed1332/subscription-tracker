@@ -9,11 +9,17 @@ export const PaginationSchema = z.strictObject({
   next_cursor: z.string().nullable(),
   has_more: z.boolean(),
 });
+export const ErrorDetailSchema = z.strictObject({
+  field: z.string(),
+  message: z.string(),
+});
 export const ErrorEnvelopeSchema = z.strictObject({
   error: z.strictObject({
     code: z.string(),
     message: z.string(),
-    details: z.array(z.strictObject({ field: z.string(), message: z.string() })),
+    details: z.array(ErrorDetailSchema),
     request_id: UuidSchema,
   }),
 });
+
+export type ErrorDetail = z.infer<typeof ErrorDetailSchema>;
