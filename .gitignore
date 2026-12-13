@@ -1,0 +1,16 @@
+tmp/
+out-tsc/
+node_modules/
+dist/
+.env*
+!.env.example
+*.local
+coverage/
+*.log
+.pnp
+.pnp.js
+.DS_Store
+Thumbs.db
+.vscode/*
+.idea/**/workspace.xml
+.idea/**/tasks.xml
