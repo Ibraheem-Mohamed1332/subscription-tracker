@@ -1,0 +1,22 @@
+info:
+  name: auth-logout
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/auth/logout"
+  body:
+    type: json
+    data: |-
+      {
+        "refresh_token": "8ugB_Yx_WgNOZETajHIcazIKgAmtWmM1ezmzTv-90XE"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

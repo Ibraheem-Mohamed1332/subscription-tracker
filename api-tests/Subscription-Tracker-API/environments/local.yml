@@ -6,13 +6,9 @@ variables:
     value: ibraheem.bruno.test@example.com
   - secret: true
     name: test_password
-    description: ""
   - secret: true
     name: access_token
-    description: ""
   - secret: true
     name: refresh_token
-    description: ""
   - secret: true
     name: previous_refresh_token
-    description: ""
