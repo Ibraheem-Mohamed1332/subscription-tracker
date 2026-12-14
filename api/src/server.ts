@@ -10,6 +10,7 @@ import { authRoutes } from "./modules/auth/auth.routes.js";
 import { subscriptionRoutes } from "./modules/subscriptions/subscriptions.routes.js";
 import { deviceRoutes } from "./modules/devices/devices.routes.js";
 import { reminderRoutes } from "./modules/reminders/reminders.routes.js";
+import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { env } from "./config/env.js";
 
 export const app = express();
@@ -44,6 +45,7 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/subscriptions", requireAuth, subscriptionRoutes);
 app.use("/api/v1/devices", requireAuth, deviceRoutes);
 app.use("/api/v1/reminders", requireAuth, reminderRoutes);
+app.use("/api/v1/dashboard", requireAuth, dashboardRoutes);
 app.use((_request, response) => {
   response.status(404).json({
     error: {

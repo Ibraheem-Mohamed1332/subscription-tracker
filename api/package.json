@@ -8,7 +8,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/lib/auth-crypto.test.ts src/modules/auth/__tests__/auth.integration.test.ts src/modules/subscriptions/subscriptions.domain.test.ts src/modules/subscriptions/subscriptions.service.test.ts src/modules/subscriptions/__tests__/subscriptions.integration.test.ts src/modules/devices/devices.service.test.ts src/modules/reminders/reminders.service.test.ts src/modules/reminders/__tests__/reminders-devices.integration.test.ts",
+    "test": "tsx --test src/lib/auth-crypto.test.ts src/modules/auth/__tests__/auth.integration.test.ts src/modules/subscriptions/subscriptions.domain.test.ts src/modules/subscriptions/subscriptions.service.test.ts src/modules/subscriptions/__tests__/subscriptions.integration.test.ts src/modules/devices/devices.service.test.ts src/modules/reminders/reminders.service.test.ts src/modules/reminders/__tests__/reminders-devices.integration.test.ts src/modules/dashboard/dashboard.domain.test.ts src/modules/dashboard/__tests__/dashboard.integration.test.ts",
     "db:migrate": "tsx src/db/run-sql.ts migrations",
     "db:seed": "tsx src/db/run-sql.ts seed",
     "db:verify-constraints": "tsx src/db/verify-constraints.ts"
