@@ -1,0 +1,33 @@
+info:
+  name: 02-register-test-device
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/devices"
+  body:
+    type: json
+    data: |-
+      {
+        "device_id": "70000000-0000-4000-8000-000000000001",
+        "platform": "android",
+        "push_token": "bruno-test-only-not-a-real-token"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 200) {
+          const body = res.getBody();
+          if (body.device_id) bru.setVar("bruno_test_device_id", body.device_id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

@@ -1,0 +1,20 @@
+info:
+  name: 02-mark-reminder-read
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/reminders/:reminderId/read"
+  params:
+    - name: reminderId
+      value: "{{reminder_id_read}}"
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
