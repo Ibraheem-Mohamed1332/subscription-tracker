@@ -75,7 +75,7 @@ export function aggregateDashboard(
   const upcomingRenewals = activePaid
     .filter((subscription) =>
       subscription.current_period_end >= today &&
-      subscription.current_period_end < endDate
+      subscription.current_period_end <= endDate
     )
     .sort((left, right) =>
       compareText(left.current_period_end, right.current_period_end) ||

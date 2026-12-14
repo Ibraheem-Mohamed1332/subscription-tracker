@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { pool } from "../../../db/pool.js";
+import { localDateAtInstant } from "../../../lib/date-time.js";
 import { app } from "../../../server.js";
 
 interface AuthResponseBody {
@@ -37,7 +38,9 @@ interface DashboardResponseBody {
 
 const emailA = `dashboard-test-a-${randomUUID()}@example.test`;
 const emailB = `dashboard-test-b-${randomUUID()}@example.test`;
-const testEmails = [emailA, emailB];
+const emailC = `dashboard-test-c-${randomUUID()}@example.test`;
+const emailD = `dashboard-test-d-${randomUUID()}@example.test`;
+const testEmails = [emailA, emailB, emailC, emailD];
 const password = "integration-test-password";
 let server: ReturnType<typeof app.listen> | undefined;
 let baseUrl = "";
@@ -207,12 +210,108 @@ test("dashboard aggregates owned subscriptions and excludes paused and canceled 
   assert.equal(userBDashboard.summary.monthly_spend_minor, 999999);
 });
 
-async function register(email: string, currencyCode: string): Promise<AuthResponseBody> {
+test("dashboard renewal dates use local inclusive windows for non-UTC users", async () => {
+  const timezoneCases = [
+    { email: emailC, timezone: "Asia/Tokyo" },
+    { email: emailD, timezone: "America/Los_Angeles" },
+  ];
+
+  for (const timezoneCase of timezoneCases) {
+    const user = await register(timezoneCase.email, "USD", timezoneCase.timezone);
+    const localToday = localDateAtInstant(new Date(), timezoneCase.timezone);
+    const renewalOffsets = [-1, 0, 7, 8];
+    const renewalSubscriptions = [];
+
+    for (const offset of renewalOffsets) {
+      renewalSubscriptions.push(await createSubscription(user.access_token, {
+        is_trial: false,
+        name: `Renewal ${offset}`,
+        category: "Testing",
+        billing_cycle: "monthly",
+        price_minor: 499,
+        current_period_end: addDaysToLocalDate(localToday, offset),
+      }));
+    }
+
+    const paused = await createSubscription(user.access_token, {
+      is_trial: false,
+      name: "Paused renewal",
+      category: "Testing",
+      billing_cycle: "monthly",
+      price_minor: 499,
+      current_period_end: localToday,
+    });
+    assert.equal((await sendJson(
+      "PATCH",
+      `/api/v1/subscriptions/${paused.id}/status`,
+      user.access_token,
+      { status: "paused" },
+    )).status, 200);
+
+    const canceled = await createSubscription(user.access_token, {
+      is_trial: false,
+      name: "Canceled renewal",
+      category: "Testing",
+      billing_cycle: "monthly",
+      price_minor: 499,
+      current_period_end: localToday,
+    });
+    assert.equal((await sendJson(
+      "POST",
+      `/api/v1/subscriptions/${canceled.id}/cancel`,
+      user.access_token,
+    )).status, 200);
+
+    const activeTrial = await createSubscription(user.access_token, {
+      is_trial: true,
+      name: "Active expiring trial",
+      category: "Testing",
+      trial_ends_at: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
+      post_trial_price_minor: 499,
+      post_trial_cycle: "monthly",
+    });
+    const canceledTrial = await createSubscription(user.access_token, {
+      is_trial: true,
+      name: "Canceled expiring trial",
+      category: "Testing",
+      trial_ends_at: new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString(),
+      post_trial_price_minor: 499,
+      post_trial_cycle: "monthly",
+    });
+    assert.equal((await sendJson(
+      "POST",
+      `/api/v1/subscriptions/${canceledTrial.id}/cancel`,
+      user.access_token,
+    )).status, 200);
+
+    const dashboardResponse = await fetch(`${baseUrl}/api/v1/dashboard`, {
+      headers: bearer(user.access_token),
+    });
+    assert.equal(dashboardResponse.status, 200);
+    const dashboard = await dashboardResponse.json() as DashboardResponseBody;
+    assert.deepEqual(
+      dashboard.exceptions.upcoming_renewals.map((subscription) => subscription.id),
+      [renewalSubscriptions[1]?.id, renewalSubscriptions[2]?.id],
+      timezoneCase.timezone,
+    );
+    assert.deepEqual(
+      dashboard.exceptions.expiring_trials.map((subscription) => subscription.id),
+      [activeTrial.id],
+      timezoneCase.timezone,
+    );
+  }
+});
+
+async function register(
+  email: string,
+  currencyCode: string,
+  timezone = "UTC",
+): Promise<AuthResponseBody> {
   const response = await sendJson("POST", "/api/v1/auth/register", undefined, {
     email,
     password,
     currency_code: currencyCode,
-    timezone: "UTC",
+    timezone,
   });
   assert.equal(response.status, 201);
   return await response.json() as AuthResponseBody;
@@ -255,4 +354,10 @@ function addDaysToDate(days: number): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
+}
+
+function addDaysToLocalDate(date: string, days: number): string {
+  const result = new Date(`${date}T00:00:00.000Z`);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
 }

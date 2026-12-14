@@ -40,8 +40,8 @@ function createSubscription(
   };
 }
 
-function createSnapshot(subscriptions: SubscriptionRecord[]) {
-  return { currency_code: "USD", timezone: "UTC", subscriptions };
+function createSnapshot(subscriptions: SubscriptionRecord[], timezone = "UTC") {
+  return { currency_code: "USD", timezone, subscriptions };
 }
 
 test("dashboard normalizes integer minor amounts and separates active spend from trial potential", () => {
@@ -106,7 +106,7 @@ test("dashboard normalizes integer minor amounts and separates active spend from
   ]);
 });
 
-test("dashboard exception windows include the start and exclude the seven-day end", () => {
+test("expiring trial window includes now and excludes exactly seven days", () => {
   const atStart = createSubscription({
     id: "20000000-0000-4000-8000-000000000006",
     is_trial: true,
@@ -134,6 +134,146 @@ test("dashboard exception windows include the start and exclude the seven-day en
   assert.deepEqual(result.exceptions.upcoming_renewals, []);
 });
 
+test("renewals include today through today plus seven days and exclude inactive plans", () => {
+  const yesterday = createSubscription({
+    id: "20000000-0000-4000-8000-000000000006",
+    current_period_end: "2026-12-13",
+  });
+  const today = createSubscription({
+    id: "20000000-0000-4000-8000-000000000007",
+    current_period_end: "2026-12-14",
+  });
+  const sevenDays = createSubscription({
+    id: "20000000-0000-4000-8000-000000000008",
+    current_period_end: "2026-12-21",
+  });
+  const eightDays = createSubscription({
+    id: "20000000-0000-4000-8000-000000000009",
+    current_period_end: "2026-12-22",
+  });
+  const pausedPaid = createSubscription({
+    id: "20000000-0000-4000-8000-00000000000a",
+    status: "paused",
+    current_period_end: "2026-12-16",
+  });
+  const canceledPaid = createSubscription({
+    id: "20000000-0000-4000-8000-00000000000b",
+    status: "canceled",
+    canceled_at: now,
+    current_period_end: "2026-12-16",
+  });
+  const oneSecondBeforeTrialEnd = createSubscription({
+    id: "20000000-0000-4000-8000-00000000000c",
+    is_trial: true,
+    billing_cycle: null,
+    price_minor: null,
+    trial_ends_at: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000 - 1000),
+    post_trial_price_minor: "0",
+    post_trial_cycle: "monthly",
+  });
+  const trialAtSevenDays = createSubscription({
+    id: "20000000-0000-4000-8000-00000000000d",
+    is_trial: true,
+    billing_cycle: null,
+    price_minor: null,
+    trial_ends_at: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
+    post_trial_price_minor: "0",
+    post_trial_cycle: "monthly",
+  });
+  const pausedTrial = createSubscription({
+    id: "20000000-0000-4000-8000-00000000000e",
+    status: "paused",
+    is_trial: true,
+    billing_cycle: null,
+    price_minor: null,
+    trial_ends_at: new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000),
+    post_trial_price_minor: "0",
+    post_trial_cycle: "monthly",
+  });
+  const canceledTrial = createSubscription({
+    id: "20000000-0000-4000-8000-00000000000f",
+    status: "canceled",
+    canceled_at: now,
+    is_trial: true,
+    billing_cycle: null,
+    price_minor: null,
+    trial_ends_at: new Date(now.getTime() + 5 * 24 * 60 * 60 * 1000),
+    post_trial_price_minor: "0",
+    post_trial_cycle: "monthly",
+  });
+
+  const result = aggregateDashboard(
+    createSnapshot([
+      yesterday,
+      today,
+      sevenDays,
+      eightDays,
+      pausedPaid,
+      canceledPaid,
+      oneSecondBeforeTrialEnd,
+      trialAtSevenDays,
+      pausedTrial,
+      canceledTrial,
+    ]),
+    now,
+  );
+
+  assert.deepEqual(
+    result.exceptions.upcoming_renewals.map((record) => record.id),
+    [today.id, sevenDays.id],
+  );
+  assert.deepEqual(
+    result.exceptions.expiring_trials.map((record) => record.id),
+    [oneSecondBeforeTrialEnd.id],
+  );
+});
+
+test("renewal date window follows local dates in zones ahead of and behind UTC", () => {
+  const cases = [
+    {
+      timezone: "Asia/Tokyo",
+      now: new Date("2027-01-15T23:30:00.000Z"),
+      localToday: "2027-01-16",
+      ids: [
+        "20000000-0000-4000-8000-000000000010",
+        "20000000-0000-4000-8000-000000000011",
+        "20000000-0000-4000-8000-000000000012",
+        "20000000-0000-4000-8000-000000000013",
+      ],
+    },
+    {
+      timezone: "America/Los_Angeles",
+      now: new Date("2027-01-16T00:30:00.000Z"),
+      localToday: "2027-01-15",
+      ids: [
+        "20000000-0000-4000-8000-000000000014",
+        "20000000-0000-4000-8000-000000000015",
+        "20000000-0000-4000-8000-000000000016",
+        "20000000-0000-4000-8000-000000000017",
+      ],
+    },
+  ];
+
+  for (const testCase of cases) {
+    assert.notEqual(testCase.now.toISOString().slice(0, 10), testCase.localToday);
+    const subscriptions = [-1, 0, 7, 8].map((offset, index) =>
+      createSubscription({
+        id: testCase.ids[index],
+        current_period_end: addDaysToDate(testCase.localToday, offset),
+      })
+    );
+    const result = aggregateDashboard(
+      createSnapshot(subscriptions, testCase.timezone),
+      testCase.now,
+    );
+    assert.deepEqual(
+      result.exceptions.upcoming_renewals.map((record) => record.id),
+      [testCase.ids[1], testCase.ids[2]],
+      testCase.timezone,
+    );
+  }
+});
+
 test("dashboard service validates the snake_case response and handles missing users", async () => {
   const snapshot = createSnapshot([createSubscription()]);
   const repository: DashboardRepositoryPort = {
@@ -157,3 +297,9 @@ test("dashboard service validates the snake_case response and handles missing us
       error.code === "UNAUTHENTICATED",
   );
 });
+
+function addDaysToDate(date: string, days: number): string {
+  const result = new Date(`${date}T00:00:00.000Z`);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
+}
