@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "refresh_token": "8ugB_Yx_WgNOZETajHIcazIKgAmtWmM1ezmzTv-90XE"
+        "refresh_token": "{{refresh_token}}"
       }
   auth: inherit
 

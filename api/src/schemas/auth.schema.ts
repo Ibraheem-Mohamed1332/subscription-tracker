@@ -1,11 +1,16 @@
 import { z } from "zod";
-import { CurrencyCodeSchema, UtcInstantSchema, UuidSchema } from "./common.schema.js";
+import {
+  CurrencyCodeSchema,
+  IanaTimezoneSchema,
+  UtcInstantSchema,
+  UuidSchema,
+} from "./common.schema.js";
 
 export const RegisterRequestSchema = z.strictObject({
   email: z.email().max(254).transform((email) => email.trim().toLowerCase()),
-  password: z.string().min(12).max(128),
+  password: z.string().min(8).max(128),
   currency_code: CurrencyCodeSchema,
-  timezone: z.string().trim().min(1).max(64),
+  timezone: IanaTimezoneSchema,
 });
 
 export const LoginRequestSchema = z.strictObject({
@@ -18,7 +23,7 @@ export const RefreshRequestSchema = z.strictObject({
 });
 
 export const UpdateProfileRequestSchema = z.strictObject({
-  timezone: z.string().trim().min(1).max(64).optional(),
+  timezone: IanaTimezoneSchema.optional(),
 });
 
 export const UserResponseSchema = z.strictObject({
