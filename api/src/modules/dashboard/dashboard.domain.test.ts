@@ -102,6 +102,7 @@ test("dashboard normalizes integer minor amounts and separates active spend from
   ]);
   assert.deepEqual(result.exceptions.low_value_subscriptions.map((record) => record.id), [
     "20000000-0000-4000-8000-000000000001",
+    "20000000-0000-4000-8000-000000000004",
   ]);
 });
 

@@ -49,7 +49,10 @@ Common error codes: `BAD_REQUEST` (`400`), `UNAUTHENTICATED` / `INVALID_TOKEN` /
 - `POST /api/v1/subscriptions/simulator` (Access token, `200`): Body `{ "subscription_ids": ["<uuid>"] }` (non-empty, unique IDs). Returns `{ "selected_count", "currency_code", "monthly_savings_minor", "annual_savings_minor", "remaining_monthly_spend_minor" }`.
 
 ### Dashboard, Reminders & Devices
-- `GET /api/v1/dashboard` (Access token, `200`): Returns `{ "currency_code", "summary", "categories", "exceptions" }`.
+- `GET /api/v1/dashboard` (Access token, `200`): Returns `{ "currency_code", "summary", "categories", "exceptions" }` scoped to the authenticated user's `user_id` and immutable `currency_code` (subscriptions inherit the user's currency; monetary amounts are integer minor units):
+  - `summary`: `{ "monthly_spend_minor", "annualized_spend_minor", "potential_monthly_spend_minor", "potential_annualized_spend_minor" }` normalized by billing cycle (active paid for current spend; active paid + active trial for potential spend; excluding `canceled`).
+  - `categories`: Array of `{ "category", "monthly_spend_minor" }` in deterministic order.
+  - `exceptions`: `{ "expiring_trials": [Subscription], "upcoming_renewals": [Subscription], "low_value_subscriptions": [Subscription] }` using a **7-day** lookahead window for trial expirations and upcoming renewals (excluding `canceled`).
 - `GET /api/v1/reminders` (Access token, `200`): Query `unread_only?`, `limit?`, `cursor?`. Returns `{ "data": [Reminder], "pagination": { "next_cursor", "has_more" } }`.
 - `POST /api/v1/reminders/{id}/read` (Access token, `200`): Idempotently marks `read_at` and returns `{ "id", "read_at" }`.
 - `POST /api/v1/reminders/{id}/action` (Access token, `200`): Body `{ "action": "keep" | "cancel" }`. Returns `{ "reminder", "subscription" }`.

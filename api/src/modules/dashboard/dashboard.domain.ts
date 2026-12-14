@@ -79,10 +79,11 @@ export function aggregateDashboard(
       compareText(left.current_period_end, right.current_period_end) ||
       compareText(left.id, right.id)
     );
-  const lowValueSubscriptions = eligible
+  const lowValueSubscriptions = snapshot.subscriptions
     .filter((subscription) =>
-      subscription.value_rating === "occasional" ||
-      subscription.value_rating === "unused"
+      subscription.status !== "canceled" &&
+      (subscription.value_rating === "occasional" ||
+        subscription.value_rating === "unused")
     )
     .sort((left, right) =>
       compareText(left.category, right.category) ||

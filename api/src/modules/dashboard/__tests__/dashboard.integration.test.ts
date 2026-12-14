@@ -197,7 +197,7 @@ test("dashboard aggregates owned subscriptions and excludes paused and canceled 
   );
   assert.deepEqual(
     dashboard.exceptions.low_value_subscriptions.map((subscription) => subscription.id),
-    [activeMonthly.id],
+    [activeMonthly.id, paused.id],
   );
 
   const userBDashboardResponse = await fetch(`${baseUrl}/api/v1/dashboard`, {
