@@ -145,12 +145,28 @@ test("devices and reminders enforce persistence, lifecycle, and ownership rules"
 
   const keepSubscription = await createSubscription(userA.access_token, "Keep subscription");
   const cancelSubscription = await createSubscription(userA.access_token, "Cancel subscription");
+  const cancelTrialSubscription = await createTrialSubscription(
+    userA.access_token,
+    "Cancel trial subscription",
+  );
   const foreignSubscription = await createSubscription(userB.access_token, "Foreign subscription");
   const keepActionReminder = await insertReminder(keepSubscription.id, "2031-02-01", "delivered");
   const readReminder = await insertReminder(keepSubscription.id, "2031-02-02", "delivered");
   await insertReminder(keepSubscription.id, "2031-02-03", "delivered");
   const cancelActionReminder = await insertReminder(cancelSubscription.id, "2031-03-01", "delivered");
   const pendingReminder = await insertReminder(cancelSubscription.id, "2031-03-02", "pending");
+  const cancelTrialActionReminder = await insertReminder(
+    cancelTrialSubscription.id,
+    "2031-03-03",
+    "delivered",
+    "trial_24h",
+  );
+  const pendingTrialReminder = await insertReminder(
+    cancelTrialSubscription.id,
+    "2031-03-04",
+    "pending",
+    "trial_48h",
+  );
   const canceledReminder = await insertReminder(keepSubscription.id, "2031-02-04", "canceled");
   const foreignReminder = await insertReminder(foreignSubscription.id, "2031-04-01", "delivered");
 
@@ -252,6 +268,26 @@ test("devices and reminders enforce persistence, lifecycle, and ownership rules"
   assert.equal(pendingResult.rows[0]?.status, "canceled");
   assert.ok(pendingResult.rows[0]?.canceled_at);
 
+  const cancelTrialAction = await sendJson(
+    "POST",
+    `/api/v1/reminders/${cancelTrialActionReminder}/action`,
+    userA.access_token,
+    { action: "cancel" },
+  );
+  assert.equal(cancelTrialAction.status, 200);
+  const cancelTrialActionBody = await cancelTrialAction.json() as {
+    reminder: ReminderResponseBody;
+    subscription: SubscriptionResponseBody;
+  };
+  assert.equal(cancelTrialActionBody.subscription.status, "canceled");
+  assert.ok(cancelTrialActionBody.subscription.canceled_at);
+  const pendingTrialResult = await pool.query<{ status: string; canceled_at: Date | null }>(
+    "SELECT status, canceled_at FROM reminders WHERE id = $1",
+    [pendingTrialReminder],
+  );
+  assert.equal(pendingTrialResult.rows[0]?.status, "canceled");
+  assert.ok(pendingTrialResult.rows[0]?.canceled_at);
+
   const canceledRead = await sendJson(
     "POST",
     `/api/v1/reminders/${canceledReminder}/read`,
@@ -296,22 +332,39 @@ async function createSubscription(
   return await response.json() as SubscriptionResponseBody;
 }
 
+async function createTrialSubscription(
+  accessToken: string,
+  name: string,
+): Promise<SubscriptionResponseBody> {
+  const response = await sendJson("POST", "/api/v1/subscriptions", accessToken, {
+    is_trial: true,
+    name,
+    category: "Entertainment",
+    trial_ends_at: "2031-04-01T00:00:00Z",
+    post_trial_price_minor: 1200,
+    post_trial_cycle: "monthly",
+  });
+  assert.equal(response.status, 201);
+  return await response.json() as SubscriptionResponseBody;
+}
+
 async function insertReminder(
   subscriptionId: string,
   targetCycleDate: string,
   status: "pending" | "delivered" | "canceled",
+  reminderType: "trial_48h" | "trial_24h" | "renewal_7d" | "renewal_2d" | "renewal_1d" = "renewal_1d",
 ): Promise<string> {
   const result = await pool.query<{ id: string }>(
     `INSERT INTO reminders
       (subscription_id, reminder_type, target_cycle_date, scheduled_at,
        status, delivered_at, canceled_at)
      VALUES (
-       $1, 'renewal_1d', $2, NOW() - INTERVAL '1 minute', $3::varchar,
+       $1, $4, $2, NOW() - INTERVAL '1 minute', $3::varchar,
        CASE WHEN $3::varchar = 'delivered' THEN NOW() - INTERVAL '2 minutes' ELSE NULL END,
        CASE WHEN $3::varchar = 'canceled' THEN NOW() ELSE NULL END
      )
      RETURNING id`,
-    [subscriptionId, targetCycleDate, status],
+    [subscriptionId, targetCycleDate, status, reminderType],
   );
   const row = result.rows[0];
   if (!row) {

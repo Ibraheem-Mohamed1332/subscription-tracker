@@ -17,7 +17,6 @@ const SubscriptionBaseFields = {
   category: z.string().trim().min(1).max(80),
   notes: z.string().nullable().optional(),
   cancel_url_override: z.url().startsWith("https://").nullable().optional(),
-  current_period_end: IsoDateSchema,
   value_rating: ValueRatingSchema.nullable().optional(),
 };
 
@@ -25,6 +24,7 @@ export const SubscriptionCreateRequestSchema = z.discriminatedUnion("is_trial", 
   z.strictObject({
     ...SubscriptionBaseFields,
     is_trial: z.literal(false),
+    current_period_end: IsoDateSchema,
     billing_cycle: BillingCycleSchema,
     price_minor: MoneyMinorSchema,
   }),

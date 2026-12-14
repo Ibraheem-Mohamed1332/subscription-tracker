@@ -17,6 +17,15 @@ import type { z } from "zod";
 type SubscriptionListFilters = z.infer<typeof SubscriptionListQuerySchema>;
 type SubscriptionStatusUpdate = z.infer<typeof SubscriptionStatusUpdateRequestSchema>;
 
+export type SubscriptionCreatePersistenceInput = SubscriptionCreateInput & {
+  current_period_end: string;
+  billing_anchor_date: string;
+};
+
+export type SubscriptionUpdatePersistenceInput = SubscriptionUpdateInput & {
+  billing_anchor_date?: string;
+};
+
 export interface SubscriptionRecord extends QueryResultRow {
   id: string;
   user_id: string;
@@ -49,8 +58,10 @@ export interface SubscriptionPage {
 }
 
 const subscriptionColumns = `id, user_id, preset_id, name, category, notes,
-  cancel_url_override, status, billing_cycle, price_minor, current_period_end,
-  billing_anchor_date, is_trial, trial_ends_at, post_trial_price_minor,
+  cancel_url_override, status, billing_cycle, price_minor,
+  current_period_end::text AS current_period_end,
+  billing_anchor_date::text AS billing_anchor_date,
+  is_trial, trial_ends_at, post_trial_price_minor,
   post_trial_cycle, value_rating, canceled_at, created_at, updated_at`;
 
 const editableColumns = [
@@ -60,6 +71,7 @@ const editableColumns = [
   "notes",
   "cancel_url_override",
   "current_period_end",
+  "billing_anchor_date",
   "billing_cycle",
   "price_minor",
   "trial_ends_at",
@@ -76,6 +88,14 @@ export class InvalidSubscriptionCursorError extends Error {
 }
 
 export class SubscriptionRepository {
+  async findUserTimezone(userId: string): Promise<string | null> {
+    const result = await pool.query<{ timezone: string } & QueryResultRow>(
+      "SELECT timezone FROM users WHERE id = $1",
+      [userId],
+    );
+    return result.rows[0]?.timezone ?? null;
+  }
+
   async findUserCurrencyCode(userId: string): Promise<string | null> {
     const result = await pool.query<{ currency_code: string } & QueryResultRow>(
       "SELECT currency_code FROM users WHERE id = $1",
@@ -144,7 +164,10 @@ export class SubscriptionRepository {
     };
   }
 
-  async create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionRecord> {
+  async create(
+    userId: string,
+    input: SubscriptionCreatePersistenceInput,
+  ): Promise<SubscriptionRecord> {
     const isTrial = input.is_trial;
     const billingCycle = isTrial ? null : input.billing_cycle;
     const priceMinor = isTrial ? null : input.price_minor;
@@ -158,7 +181,7 @@ export class SubscriptionRepository {
       billing_cycle: billingCycle,
       price_minor: priceMinor,
       current_period_end: input.current_period_end,
-      billing_anchor_date: input.current_period_end,
+      billing_anchor_date: input.billing_anchor_date,
       trial_ends_at: trialEndsAt,
       post_trial_price_minor: postTrialPriceMinor,
       post_trial_cycle: postTrialCycle,
@@ -173,7 +196,7 @@ export class SubscriptionRepository {
          is_trial, trial_ends_at, post_trial_price_minor, post_trial_cycle,
          value_rating
        )
-       VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING ${subscriptionColumns}`,
       [
         userId,
@@ -185,6 +208,7 @@ export class SubscriptionRepository {
         billingCycle,
         priceMinor,
         input.current_period_end,
+        input.billing_anchor_date,
         isTrial,
         trialEndsAt,
         postTrialPriceMinor,
@@ -202,7 +226,7 @@ export class SubscriptionRepository {
   async update(
     userId: string,
     subscriptionId: string,
-    input: SubscriptionUpdateInput,
+    input: SubscriptionUpdatePersistenceInput,
   ): Promise<SubscriptionRecord | null> {
     return withTransaction(async (client) => {
       const currentResult = await client.query<SubscriptionRecord>(

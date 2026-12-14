@@ -1,4 +1,5 @@
 import type { SubscriptionRecord } from "../subscriptions/subscriptions.repository.js";
+import { localDateAtInstant } from "../../lib/date-time.js";
 
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 const MAX_SAFE_MINOR_AMOUNT = BigInt(Number.MAX_SAFE_INTEGER);
@@ -56,7 +57,7 @@ export function aggregateDashboard(
       : monthlyEquivalent(subscription.price_minor, subscription.billing_cycle);
   }
 
-  const today = localDate(now, snapshot.timezone);
+  const today = localDateAtInstant(now, snapshot.timezone);
   const endDate = addCalendarDays(today, 7);
   const trialWindowEnd = now.getTime() + 7 * DAY_IN_MILLISECONDS;
   const expiringTrials = eligible
@@ -139,17 +140,6 @@ function toSafeMinorAmount(amount: bigint): number {
     throw new Error("Dashboard amount is outside the safe integer range");
   }
   return Number(amount);
-}
-
-function localDate(date: Date, timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const values = new Map(parts.map((part) => [part.type, part.value]));
-  return `${values.get("year")}-${values.get("month")}-${values.get("day")}`;
 }
 
 function addCalendarDays(date: string, days: number): string {

@@ -11,6 +11,8 @@ import {
 import {
   InvalidSubscriptionCursorError,
   subscriptionRepository,
+  type SubscriptionCreatePersistenceInput,
+  type SubscriptionUpdatePersistenceInput,
   type SubscriptionPage,
   type SubscriptionRecord,
 } from "./subscriptions.repository.js";
@@ -20,20 +22,25 @@ import {
   SubscriptionStatusUpdateRequestSchema,
 } from "../../schemas/subscriptions.schema.js";
 import type { ErrorDetail } from "../../schemas/common.schema.js";
+import { localDateAtInstant } from "../../lib/date-time.js";
 
 type SubscriptionListFilters = z.infer<typeof SubscriptionListQuerySchema>;
 type SubscriptionStatusUpdate = z.infer<typeof SubscriptionStatusUpdateRequestSchema>;
 type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;
 
 export interface SubscriptionRepositoryPort {
+  findUserTimezone(userId: string): Promise<string | null>;
   findUserCurrencyCode(userId: string): Promise<string | null>;
   findById(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
   listForUser(userId: string, filters: SubscriptionListFilters): Promise<SubscriptionPage>;
-  create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionRecord>;
+  create(
+    userId: string,
+    input: SubscriptionCreatePersistenceInput,
+  ): Promise<SubscriptionRecord>;
   update(
     userId: string,
     subscriptionId: string,
-    input: SubscriptionUpdateInput,
+    input: SubscriptionUpdatePersistenceInput,
   ): Promise<SubscriptionRecord | null>;
   updateStatus(
     userId: string,
@@ -87,7 +94,25 @@ export class SubscriptionService {
 
   async create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionResponse> {
     try {
-      return toSubscriptionResponse(await this.repository.create(userId, input));
+      let persistenceInput: SubscriptionCreatePersistenceInput;
+      if (input.is_trial) {
+        const timezone = await this.repository.findUserTimezone(userId);
+        if (!timezone) {
+          throw notFoundError();
+        }
+        const trialEndDate = localDateAtInstant(new Date(input.trial_ends_at), timezone);
+        persistenceInput = {
+          ...input,
+          current_period_end: trialEndDate,
+          billing_anchor_date: trialEndDate,
+        };
+      } else {
+        persistenceInput = {
+          ...input,
+          billing_anchor_date: input.current_period_end,
+        };
+      }
+      return toSubscriptionResponse(await this.repository.create(userId, persistenceInput));
     } catch (error) {
       rethrowMappedError(error);
     }
@@ -119,7 +144,20 @@ export class SubscriptionService {
     }
 
     try {
-      const updated = await this.repository.update(userId, subscriptionId, input);
+      let persistenceInput: SubscriptionUpdatePersistenceInput = input;
+      if (current.is_trial && input.trial_ends_at) {
+        const timezone = await this.repository.findUserTimezone(userId);
+        if (!timezone) {
+          throw notFoundError();
+        }
+        const trialEndDate = localDateAtInstant(new Date(input.trial_ends_at), timezone);
+        persistenceInput = {
+          ...input,
+          current_period_end: trialEndDate,
+          billing_anchor_date: trialEndDate,
+        };
+      }
+      const updated = await this.repository.update(userId, subscriptionId, persistenceInput);
       if (!updated) {
         throw notFoundError();
       }

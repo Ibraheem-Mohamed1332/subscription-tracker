@@ -44,6 +44,9 @@ function createRepository(record: SubscriptionRecord | null): {
 } {
   let updateCalls = 0;
   const repository: SubscriptionRepositoryPort = {
+    async findUserTimezone() {
+      return "UTC";
+    },
     async findUserCurrencyCode() {
       return "USD";
     },

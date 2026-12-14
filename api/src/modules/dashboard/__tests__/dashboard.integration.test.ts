@@ -120,7 +120,6 @@ test("dashboard aggregates owned subscriptions and excludes paused and canceled 
     is_trial: true,
     name: "Expiring trial",
     category: "Education",
-    current_period_end: addDaysToDate(5),
     trial_ends_at: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString(),
     post_trial_price_minor: 12000,
     post_trial_cycle: "yearly",

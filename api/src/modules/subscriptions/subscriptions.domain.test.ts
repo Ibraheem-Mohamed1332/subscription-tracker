@@ -56,11 +56,19 @@ test("create schema accepts paid and trial payloads without client-owned lifecyc
     is_trial: true,
     name: "Music trial",
     category: "Entertainment",
-    current_period_end: "2026-12-31",
     trial_ends_at: "2026-12-31T12:00:00Z",
     post_trial_price_minor: 1299,
     post_trial_cycle: "monthly",
   }).success, true);
+  assert.equal(SubscriptionCreateRequestSchema.safeParse({
+    is_trial: true,
+    name: "Music trial",
+    category: "Entertainment",
+    current_period_end: "2026-12-31",
+    trial_ends_at: "2026-12-31T12:00:00Z",
+    post_trial_price_minor: 1299,
+    post_trial_cycle: "monthly",
+  }).success, false);
 
   assert.equal(SubscriptionCreateRequestSchema.safeParse({
     is_trial: false,
@@ -83,7 +91,6 @@ test("create schema accepts paid and trial payloads without client-owned lifecyc
     is_trial: true,
     name: "Music trial",
     category: "Entertainment",
-    current_period_end: "2026-12-31",
     billing_cycle: "monthly",
     price_minor: 1299,
     trial_ends_at: "2026-12-31T12:00:00Z",
@@ -131,6 +138,15 @@ test("paid and trial invariants match the database pricing and state shapes", ()
     () => assertSubscriptionInvariant({ ...trialSubscription, status: "paused" }),
     SubscriptionInvariantError,
   );
+  assert.doesNotThrow(() => assertSubscriptionInvariant({
+    ...trialSubscription,
+    status: "canceled",
+    canceled_at: "2026-12-31T12:00:00Z",
+  }));
+  assert.throws(
+    () => assertSubscriptionInvariant({ ...trialSubscription, status: "canceled" }),
+    SubscriptionInvariantError,
+  );
   assert.throws(
     () => assertSubscriptionInvariant({ ...paidSubscription, price_minor: "9007199254740992" }),
     SubscriptionInvariantError,
@@ -151,11 +167,14 @@ test("paid and trial invariants match the database pricing and state shapes", ()
   );
 });
 
-test("status transitions allow pause, resume, and cancel but keep canceled and trial states terminal", () => {
+test("status transitions allow trial cancellation but never pause or resume trials", () => {
   assert.equal(transitionSubscriptionStatus("active", "paused"), "paused");
   assert.equal(transitionSubscriptionStatus("paused", "active"), "active");
   assert.equal(transitionSubscriptionStatus("paused", "canceled"), "canceled");
   assert.equal(transitionSubscriptionStatus("canceled", "canceled"), "canceled");
+  assert.equal(transitionSubscriptionStatus("active", "active", true), "active");
+  assert.equal(transitionSubscriptionStatus("active", "canceled", true), "canceled");
+  assert.equal(transitionSubscriptionStatus("canceled", "canceled", true), "canceled");
   assert.throws(
     () => transitionSubscriptionStatus("canceled", "active"),
     InvalidSubscriptionTransitionError,
@@ -165,7 +184,7 @@ test("status transitions allow pause, resume, and cancel but keep canceled and t
     InvalidSubscriptionTransitionError,
   );
   assert.throws(
-    () => transitionSubscriptionStatus("active", "canceled", true),
+    () => transitionSubscriptionStatus("paused", "active", true),
     InvalidSubscriptionTransitionError,
   );
 });

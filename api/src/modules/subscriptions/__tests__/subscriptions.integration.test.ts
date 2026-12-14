@@ -15,6 +15,8 @@ interface SubscriptionResponseBody {
   status: string;
   is_trial: boolean;
   price_minor: number | null;
+  current_period_end: string;
+  billing_anchor_date: string;
   trial_ends_at: string | null;
   canceled_at: string | null;
 }
@@ -71,7 +73,7 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   assert.equal(unauthenticated.status, 401);
 
   const userA = await register(emailA);
-  const userB = await register(emailB);
+  const userB = await register(emailB, "America/Los_Angeles");
 
   const paid = await sendJson(
     "POST",
@@ -116,7 +118,6 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
       is_trial: true,
       name: "Trial plan",
       category: "Entertainment",
-      current_period_end: "2030-01-01",
       trial_ends_at: "2030-01-01T12:00:00Z",
       post_trial_price_minor: 1499,
       post_trial_cycle: "monthly",
@@ -127,6 +128,42 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   assert.equal(trialSubscription.is_trial, true);
   assert.equal(trialSubscription.price_minor, null);
   assert.ok(trialSubscription.trial_ends_at);
+  assert.equal(trialSubscription.current_period_end, "2030-01-01");
+  assert.equal(trialSubscription.billing_anchor_date, "2030-01-01");
+
+  const trialWithClientPeriodEnd = await sendJson(
+    "POST",
+    "/api/v1/subscriptions",
+    userA.access_token,
+    {
+      is_trial: true,
+      name: "Trial with client period end",
+      category: "Entertainment",
+      current_period_end: "2030-01-01",
+      trial_ends_at: "2030-01-01T12:00:00Z",
+      post_trial_price_minor: 1499,
+      post_trial_cycle: "monthly",
+    },
+  );
+  assert.equal(trialWithClientPeriodEnd.status, 422);
+
+  const nonUtcTrialResponse = await sendJson(
+    "POST",
+    "/api/v1/subscriptions",
+    userB.access_token,
+    {
+      is_trial: true,
+      name: "Non-UTC trial",
+      category: "Entertainment",
+      trial_ends_at: "2030-06-15T01:00:00Z",
+      post_trial_price_minor: 1499,
+      post_trial_cycle: "monthly",
+    },
+  );
+  assert.equal(nonUtcTrialResponse.status, 201);
+  const nonUtcTrial = await nonUtcTrialResponse.json() as SubscriptionResponseBody;
+  assert.equal(nonUtcTrial.current_period_end, "2030-06-14");
+  assert.equal(nonUtcTrial.billing_anchor_date, "2030-06-14");
 
   const invalidTrial = await sendJson(
     "POST",
@@ -136,7 +173,6 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
       is_trial: true,
       name: "Invalid trial",
       category: "Entertainment",
-      current_period_end: "2030-01-01",
       billing_cycle: "monthly",
       price_minor: 499,
       trial_ends_at: "2030-01-01T12:00:00Z",
@@ -189,6 +225,57 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
     { price_minor: 500 },
   );
   assert.equal(invalidMergedUpdate.status, 422);
+
+  const trialReminderResult = await pool.query<{ id: string }>(
+    `INSERT INTO reminders
+      (subscription_id, reminder_type, target_cycle_date, scheduled_at)
+     VALUES ($1, 'trial_24h', CURRENT_DATE + 10, NOW() + INTERVAL '1 day')
+     RETURNING id`,
+    [trialSubscription.id],
+  );
+  const trialReminderId = trialReminderResult.rows[0]?.id;
+  assert.ok(trialReminderId);
+
+  const updateTrialEnd = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${trialSubscription.id}`,
+    userA.access_token,
+    { trial_ends_at: "2030-02-02T12:00:00Z" },
+  );
+  assert.equal(updateTrialEnd.status, 200);
+  const updatedTrial = await updateTrialEnd.json() as SubscriptionResponseBody;
+  assert.equal(updatedTrial.current_period_end, "2030-02-02");
+  assert.equal(updatedTrial.billing_anchor_date, "2030-02-02");
+
+  const pauseTrial = await sendJson(
+    "PATCH",
+    `/api/v1/subscriptions/${trialSubscription.id}/status`,
+    userA.access_token,
+    { status: "paused" },
+  );
+  assert.equal(pauseTrial.status, 409);
+  assert.equal(
+    (await pauseTrial.json() as { error: { code: string } }).error.code,
+    "STATE_CONFLICT",
+  );
+
+  const cancelTrial = await sendJson(
+    "POST",
+    `/api/v1/subscriptions/${trialSubscription.id}/cancel`,
+    userA.access_token,
+  );
+  assert.equal(cancelTrial.status, 200);
+  const canceledTrialBody = await cancelTrial.json() as {
+    subscription: SubscriptionResponseBody;
+  };
+  assert.equal(canceledTrialBody.subscription.status, "canceled");
+  assert.ok(canceledTrialBody.subscription.canceled_at);
+  const canceledTrialReminder = await pool.query<{ status: string; canceled_at: Date | null }>(
+    "SELECT status, canceled_at FROM reminders WHERE id = $1",
+    [trialReminderId],
+  );
+  assert.equal(canceledTrialReminder.rows[0]?.status, "canceled");
+  assert.ok(canceledTrialReminder.rows[0]?.canceled_at);
 
   const paused = await sendJson(
     "PATCH",
@@ -277,12 +364,12 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   assert.equal(getDeleted.status, 404);
 });
 
-async function register(email: string): Promise<AuthResponseBody> {
+async function register(email: string, timezone = "UTC"): Promise<AuthResponseBody> {
   const response = await sendJson("POST", "/api/v1/auth/register", undefined, {
     email,
     password,
     currency_code: "USD",
-    timezone: "UTC",
+    timezone,
   });
   assert.equal(response.status, 201);
   return await response.json() as AuthResponseBody;

@@ -48,7 +48,7 @@ export function assertSubscriptionInvariant(
 
   if (subscription.is_trial) {
     if (
-      subscription.status !== "active" ||
+      (subscription.status !== "active" && subscription.status !== "canceled") ||
       subscription.billing_cycle !== null ||
       subscription.price_minor !== null ||
       subscription.trial_ends_at === null ||
@@ -89,7 +89,7 @@ export function transitionSubscriptionStatus(
   }
 
   if (
-    isTrial ||
+    (isTrial && (currentStatus === "paused" || nextStatus === "paused")) ||
     currentStatus === "canceled" ||
     (currentStatus !== "active" && currentStatus !== "paused") ||
     (nextStatus !== "active" && nextStatus !== "paused" && nextStatus !== "canceled")
