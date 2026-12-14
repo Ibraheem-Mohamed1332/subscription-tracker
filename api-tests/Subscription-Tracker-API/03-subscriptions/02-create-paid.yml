@@ -1,0 +1,41 @@
+info:
+  name: 02-create-paid
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/subscriptions"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "youtube",
+        "is_trial": false,
+        "category": "entertainment",
+        "price_minor": 1999,
+        "cancel_url_override": "https://www.google.com",
+        "notes": null,
+        "billing_cycle": "monthly",
+        "current_period_end": "2027-01-15"
+      }
+  auth:
+    type: bearer
+    token: "{{access_token_2}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 201) {
+          const body = res.getBody();
+          const id = body.id ?? body.subscription?.id;
+          if (id) bru.setVar("paid_subscription_id", id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

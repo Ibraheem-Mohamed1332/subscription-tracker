@@ -12,3 +12,9 @@ variables:
     name: refresh_token
   - secret: true
     name: previous_refresh_token
+  - secret: true
+    name: test_email_2
+  - secret: true
+    name: access_token_2
+  - secret: true
+    name: paid_subscription_id

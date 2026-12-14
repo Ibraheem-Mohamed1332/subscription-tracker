@@ -1,0 +1,26 @@
+info:
+  name: 05-list-and-get
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{base_url}}/api/v1/subscriptions/:subID"
+  params:
+    - name: subID
+      value: 586c9eb2-c2de-4a05-a717-f99ce67215a4
+      type: path
+    - name: status
+      value: active
+      type: query
+      disabled: true
+  auth:
+    type: bearer
+    token: "{{access_token_2}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

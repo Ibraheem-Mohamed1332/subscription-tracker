@@ -1,0 +1,27 @@
+info:
+  name: 06-patch-valid
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{base_url}}/api/v1/subscriptions/:subID"
+  params:
+    - name: subID
+      value: "{{paid_subscription_id}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Netflix 4K Ultra",
+        "price_minor": 2299
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

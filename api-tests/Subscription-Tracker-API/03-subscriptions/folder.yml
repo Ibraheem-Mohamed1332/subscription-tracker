@@ -1,0 +1,9 @@
+info:
+  name: 03-subscriptions
+  type: folder
+  seq: 3
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"

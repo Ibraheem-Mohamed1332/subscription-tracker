@@ -1,0 +1,18 @@
+info:
+  name: 10-delete-subscription
+  type: http
+  seq: 9
+
+http:
+  method: DELETE
+  url: "{{base_url}}/api/v1/subscriptions/586c9eb2-c2de-4a05-a717-f99ce67215a4"
+  auth:
+    type: bearer
+    token: "{{access_token_2}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

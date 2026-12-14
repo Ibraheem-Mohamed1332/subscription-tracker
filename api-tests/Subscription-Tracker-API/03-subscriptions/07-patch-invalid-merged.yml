@@ -1,0 +1,28 @@
+info:
+  name: 07-patch-invalid-merged
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: "{{base_url}}/api/v1/subscriptions/:subID"
+  params:
+    - name: subID
+      value: "{{paid_subscription_id}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "price_minor": 1500
+      }
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

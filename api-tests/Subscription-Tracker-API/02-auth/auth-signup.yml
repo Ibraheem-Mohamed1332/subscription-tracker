@@ -10,14 +10,26 @@ http:
     type: json
     data: |-
       {
-        "email": "SAMUELTHARWAT_123@gmail.com",
+        "email": "ahmedmohsen@gmail.com",
         "password": "AaBb123456789#",
         "currency_code": "USD",
         "timezone": "Africa/Cairo"
       }
   auth:
     type: bearer
-    token: "{{token}}"
+    token: ""
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 201) {
+          const body = res.getBody();
+          const accessToken = body.access_token ?? body.tokens?.access_token;
+          const refreshToken = body.refresh_token ?? body.tokens?.refresh_token;
+          if (accessToken) bru.setEnvVar("access_token", accessToken);
+          if (refreshToken) bru.setEnvVar("refresh_token", refreshToken);
+        }
 
 settings:
   encodeUrl: true

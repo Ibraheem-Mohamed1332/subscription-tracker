@@ -15,6 +15,18 @@ http:
       }
   auth: inherit
 
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 200) {
+          const body = res.getBody();
+          const accessToken = body.access_token ?? body.tokens?.access_token;
+          const refreshToken = body.refresh_token ?? body.tokens?.refresh_token;
+          if (accessToken) bru.setEnvVar("access_token", accessToken);
+          if (refreshToken) bru.setEnvVar("refresh_token", refreshToken);
+        }
+
 settings:
   encodeUrl: true
   timeout: 0
