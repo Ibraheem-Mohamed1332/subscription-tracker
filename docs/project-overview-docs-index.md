@@ -19,3 +19,4 @@ Subscription Tracker is an Android-first mobile application (built with **Expo +
 ## Mobile Documentation
 - [Mobile Architecture](./mobile/01-mobile-architecture.md) — Approved Expo Router and TanStack Query direction, system boundaries, notification responsibilities, and open architecture decisions.
 - [Mobile Feature Breakdown](./mobile/02-feature-breakdown.md) — MVP vertical slices, dependencies, acceptance criteria, implementation order, and per-slice review workflow.
+- [Mobile User Flows](./mobile/03-user-flows.md) — Contract-aligned authentication, subscription lifecycle, dashboard, simulator, reminders, archive, settings, and recovery journeys.
