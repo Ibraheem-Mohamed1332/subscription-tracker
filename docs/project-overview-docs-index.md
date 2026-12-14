@@ -15,3 +15,7 @@ Subscription Tracker is an Android-first mobile application (built with **Expo +
 - [Architecture & ERD](./architecture-erd.md) — Seven-table PostgreSQL model, lifecycle rules, money math, and ADR-001.
 - [REST API Contract](./rest-api-contract.md) — `/api/v1` endpoints, request/response shapes, status codes, pagination, and error envelope.
 - [Lifecycle & Runbook](./lifecycle-runbook.md) — 7-day execution plan, Definition of Ready/Done, risk register, QA strategy, and local Docker/DB runbook.
+
+## Mobile Documentation
+- [Mobile Architecture](./mobile/01-mobile-architecture.md) — Approved Expo Router and TanStack Query direction, system boundaries, notification responsibilities, and open architecture decisions.
+- [Mobile Feature Breakdown](./mobile/02-feature-breakdown.md) — MVP vertical slices, dependencies, acceptance criteria, implementation order, and per-slice review workflow.
