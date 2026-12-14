@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CurrencyCodeSchema,
   IsoDateSchema,
   MoneyMinorSchema,
   PaginationSchema,
@@ -17,7 +18,6 @@ const SubscriptionBaseFields = {
   category: z.string().trim().min(1).max(80),
   notes: z.string().nullable().optional(),
   cancel_url_override: z.url().startsWith("https://").nullable().optional(),
-  current_period_end: IsoDateSchema,
   value_rating: ValueRatingSchema.nullable().optional(),
 };
 
@@ -25,6 +25,7 @@ export const SubscriptionCreateRequestSchema = z.discriminatedUnion("is_trial", 
   z.strictObject({
     ...SubscriptionBaseFields,
     is_trial: z.literal(false),
+    current_period_end: IsoDateSchema,
     billing_cycle: BillingCycleSchema,
     price_minor: MoneyMinorSchema,
   }),
@@ -97,12 +98,48 @@ export const SubscriptionListResponseSchema = z.strictObject({
   pagination: PaginationSchema,
 });
 
+export const SavingsEstimateSchema = z.strictObject({
+  estimated_cumulative_savings_minor: MoneyMinorSchema,
+  currency_code: CurrencyCodeSchema,
+  estimate_as_of: UtcInstantSchema,
+});
+
 export const ArchiveItemSchema = z.strictObject({
   subscription: SubscriptionResponseSchema,
-  estimated_cumulative_savings_minor: MoneyMinorSchema,
+  savings: SavingsEstimateSchema,
 });
 
 export const ArchiveResponseSchema = z.strictObject({
-  items: z.array(ArchiveItemSchema),
-  pagination: PaginationSchema,
+  data: z.array(ArchiveItemSchema),
+});
+
+export const SubscriptionCancelResponseSchema = z.strictObject({
+  subscription: SubscriptionResponseSchema,
+  archive: SavingsEstimateSchema,
+});
+
+export const SubscriptionSimulatorRequestSchema = z.strictObject({
+  subscription_ids: z.array(UuidSchema).min(1).max(100).superRefine((ids, context) => {
+    const seen = new Set<string>();
+    ids.forEach((id, index) => {
+      const normalizedId = id.toLowerCase();
+      if (seen.has(normalizedId)) {
+        context.addIssue({
+          code: "custom",
+          message: "Subscription IDs must be unique.",
+          path: [index],
+        });
+      } else {
+        seen.add(normalizedId);
+      }
+    });
+  }),
+});
+
+export const SubscriptionSimulatorResponseSchema = z.strictObject({
+  selected_count: z.number().int().min(1).max(100),
+  currency_code: CurrencyCodeSchema,
+  monthly_savings_minor: MoneyMinorSchema,
+  annual_savings_minor: MoneyMinorSchema,
+  remaining_monthly_spend_minor: MoneyMinorSchema,
 });

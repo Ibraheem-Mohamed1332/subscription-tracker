@@ -3,6 +3,7 @@ import { UuidSchema } from "../../schemas/common.schema.js";
 import {
   SubscriptionCreateRequestSchema,
   SubscriptionListQuerySchema,
+  SubscriptionSimulatorRequestSchema,
   SubscriptionStatusUpdateRequestSchema,
   SubscriptionUpdateRequestSchema,
 } from "../../schemas/subscriptions.schema.js";
@@ -32,6 +33,17 @@ export const subscriptionRoutes = Router();
 subscriptionRoutes.get("/", asyncRoute(async (request, response) => {
   const filters = SubscriptionListQuerySchema.parse(request.query);
   response.status(200).json(await subscriptionService.list(authenticatedUserId(request), filters));
+}));
+
+subscriptionRoutes.get("/archive", asyncRoute(async (request, response) => {
+  response.status(200).json(await subscriptionService.archive(authenticatedUserId(request)));
+}));
+
+subscriptionRoutes.post("/simulator", asyncRoute(async (request, response) => {
+  const input = SubscriptionSimulatorRequestSchema.parse(request.body);
+  response.status(200).json(
+    await subscriptionService.simulator(authenticatedUserId(request), input),
+  );
 }));
 
 subscriptionRoutes.post("/", asyncRoute(async (request, response) => {

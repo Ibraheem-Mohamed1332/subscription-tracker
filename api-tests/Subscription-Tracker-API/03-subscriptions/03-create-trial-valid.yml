@@ -1,7 +1,7 @@
 info:
   name: 03-create-trial-valid
   type: http
-  seq: 3
+  seq: 6
 
 http:
   method: POST
@@ -15,7 +15,6 @@ http:
         "category": "entertainment",
         "cancel_url_override": "https://www.google.com",
         "notes": null,
-        "current_period_end": "2027-01-15",
         "trial_ends_at": "2026-12-14T01:48:00Z",
         "post_trial_price_minor": 0,
         "post_trial_cycle": "monthly"

@@ -1,10 +1,28 @@
 import { z } from "zod";
-import { MoneyMinorSchema, UtcInstantSchema } from "./common.schema.js";
+import { MoneyMinorSchema } from "./common.schema.js";
 import { SubscriptionResponseSchema } from "./subscription.schema.js";
 
-export const DashboardResponseSchema = z.strictObject({
-  current_month_spend_minor: MoneyMinorSchema,
-  currency_code: z.string().regex(/^[A-Z]{3}$/),
+export const DashboardSummarySchema = z.strictObject({
+  monthly_spend_minor: MoneyMinorSchema,
+  annualized_spend_minor: MoneyMinorSchema,
+  potential_monthly_spend_minor: MoneyMinorSchema,
+  potential_annualized_spend_minor: MoneyMinorSchema,
+});
+
+export const DashboardCategorySchema = z.strictObject({
+  category: z.string(),
+  monthly_spend_minor: MoneyMinorSchema,
+});
+
+export const DashboardExceptionsSchema = z.strictObject({
+  expiring_trials: z.array(SubscriptionResponseSchema),
   upcoming_renewals: z.array(SubscriptionResponseSchema),
-  generated_at: UtcInstantSchema,
+  low_value_subscriptions: z.array(SubscriptionResponseSchema),
+});
+
+export const DashboardResponseSchema = z.strictObject({
+  currency_code: z.string().regex(/^[A-Z]{3}$/),
+  summary: DashboardSummarySchema,
+  categories: z.array(DashboardCategorySchema),
+  exceptions: DashboardExceptionsSchema,
 });

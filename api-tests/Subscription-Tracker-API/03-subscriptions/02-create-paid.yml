@@ -1,7 +1,7 @@
 info:
   name: 02-create-paid
   type: http
-  seq: 2
+  seq: 5
 
 http:
   method: POST
@@ -10,7 +10,7 @@ http:
     type: json
     data: |-
       {
-        "name": "youtube",
+        "name": "shahid",
         "is_trial": false,
         "category": "entertainment",
         "price_minor": 1999,
@@ -19,9 +19,7 @@ http:
         "billing_cycle": "monthly",
         "current_period_end": "2027-01-15"
       }
-  auth:
-    type: bearer
-    token: "{{access_token_2}}"
+  auth: inherit
 
 runtime:
   scripts:

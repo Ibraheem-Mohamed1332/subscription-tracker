@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: subscription_tracker
       POSTGRES_USER: ibraheem
-      POSTGRES_PASSWORD: 1234
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       TZ: UTC
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
@@ -32,8 +32,8 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: ${PORT:-3000}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-ibraheem}:${POSTGRES_PASSWORD:-1234}@postgres:5432/${POSTGRES_DB:-subscription_tracker}
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-6551c4a795177e9cb3a7ad3fc321f427d621ed6937e9d1373db5c33813489cd3}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ibraheem}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-subscription_tracker}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8081}

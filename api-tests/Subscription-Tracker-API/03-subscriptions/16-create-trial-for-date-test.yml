@@ -1,0 +1,36 @@
+info:
+  name: 16-create-trial-for-date-test
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/subscriptions"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Bruno trial date test",
+        "category": "Testing",
+        "is_trial": true,
+        "trial_ends_at": "2027-01-15T12:00:00Z",
+        "post_trial_price_minor": 1599,
+        "post_trial_cycle": "monthly"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 201) {
+          const body = res.getBody();
+          if (body.id) bru.setVar("trial_date_test_subscription_id", body.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

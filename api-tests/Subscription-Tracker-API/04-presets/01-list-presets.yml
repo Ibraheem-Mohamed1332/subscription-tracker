@@ -1,0 +1,29 @@
+info:
+  name: 01-list-presets
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{base_url}}/api/v1/presets"
+  params:
+    - name: category
+      value: Entertainment
+      type: query
+      disabled: true
+    - name: search
+      value: Netflix
+      type: query
+      disabled: true
+    - name: limit
+      value: "20"
+      type: query
+      disabled: true
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

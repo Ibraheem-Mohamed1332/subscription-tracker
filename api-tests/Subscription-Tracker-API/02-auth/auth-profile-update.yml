@@ -1,7 +1,7 @@
 info:
   name: auth-profile-update
   type: http
-  seq: 6
+  seq: 5
 
 http:
   method: PATCH
@@ -14,7 +14,7 @@ http:
       }
   auth:
     type: bearer
-    token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjOWEzMzUzYy00ODc3LTQ2MzEtYjFkOC0wMTUzMDA4NmY3NjciLCJpYXQiOjE3OTcxOTcwMTMsImV4cCI6MTc5NzE5NzkxM30.QjmGl3k9geXDLaYfQI14mO_fJ1FVTNANj2VwKy7Danc
+    token: "{{access_token}}"
 
 settings:
   encodeUrl: true

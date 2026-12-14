@@ -1,0 +1,26 @@
+info:
+  name: 04-reminder-action-cancel
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/reminders/:reminderId/action"
+  params:
+    - name: reminderId
+      value: "{{reminder_id_cancel}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "action": "cancel"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

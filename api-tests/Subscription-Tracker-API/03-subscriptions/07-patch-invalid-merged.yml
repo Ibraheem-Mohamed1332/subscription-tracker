@@ -1,7 +1,7 @@
 info:
   name: 07-patch-invalid-merged
   type: http
-  seq: 6
+  seq: 13
 
 http:
   method: PATCH
@@ -14,7 +14,7 @@ http:
     type: json
     data: |-
       {
-        "price_minor": 1500
+        "price_minor": null
       }
   auth:
     type: bearer

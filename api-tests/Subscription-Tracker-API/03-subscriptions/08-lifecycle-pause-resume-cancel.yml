@@ -1,20 +1,20 @@
 info:
   name: 08-lifecycle-pause-resume-cancel
   type: http
-  seq: 7
+  seq: 14
 
 http:
   method: PATCH
   url: "{{base_url}}/api/v1/subscriptions/:subID/status"
   params:
     - name: subID
-      value: ea1fb6ea-0b30-4232-9a80-1aaf4248a5dc
+      value: "{{paid_subscription_id}}"
       type: path
   body:
     type: json
     data: |-
       {
-        "status": "active"
+        "status": "paused"
       }
   auth: inherit
 

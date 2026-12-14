@@ -10,8 +10,8 @@ Subscription Tracker is an Android-first mobile application (built with **Expo +
 - **Lifecycle Semantics:** Active paid subscriptions contribute to current spend and renewal reminders. Paused subscriptions are excluded from spend and renewal reminders (with explicit UI copy noting provider billing is not paused). Canceled subscriptions move to the archive with `canceled_at` rather than being hard-deleted during cancellation.
 
 ## Documentation Index
-- [Product & UX Specification](./product-and-ux.md) — Scope, tiers, 8 frozen screens, UX guardrails, cut triggers, and labeled Stage 1 simulated research summary.
-- [PRD & Acceptance Criteria](./prd-and-acceptance-criteria.md) — Stories (`AUTH-01` through `CANCEL-01`), edge cases, and non-functional requirements.
-- [Architecture & ERD](./architecture-and-erd.md) — Seven-table PostgreSQL model, lifecycle rules, money math, and ADR-001.
-- [REST API Contract](./api-contract.md) — `/api/v1` endpoints, request/response shapes, status codes, pagination, and error envelope.
-- [Lifecycle & Runbook](./lifecycle-and-runbook.md) — 7-day execution plan, Definition of Ready/Done, risk register, QA strategy, and local Docker/DB runbook.
+- [Product & UX Specification](./product-ux-specification.md) — Scope, tiers, 8 frozen screens, UX guardrails, cut triggers, and labeled Stage 1 simulated research summary.
+- [PRD & Acceptance Criteria](./prd-acceptance-criteria.md) — Stories (`AUTH-01` through `CANCEL-01`), edge cases, and non-functional requirements.
+- [Architecture & ERD](./architecture-erd.md) — Seven-table PostgreSQL model, lifecycle rules, money math, and ADR-001.
+- [REST API Contract](./rest-api-contract.md) — `/api/v1` endpoints, request/response shapes, status codes, pagination, and error envelope.
+- [Lifecycle & Runbook](./lifecycle-runbook.md) — 7-day execution plan, Definition of Ready/Done, risk register, QA strategy, and local Docker/DB runbook.

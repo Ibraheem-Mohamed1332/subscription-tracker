@@ -1,0 +1,9 @@
+info:
+  name: 05-dashboard
+  type: folder
+  seq: 5
+
+request:
+  auth:
+    type: bearer
+    token: "{{access_token}}"

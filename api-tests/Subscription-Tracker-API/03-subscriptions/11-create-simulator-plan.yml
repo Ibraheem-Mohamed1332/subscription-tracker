@@ -1,0 +1,38 @@
+info:
+  name: 11-create-simulator-plan
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/subscriptions"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "ibraheem testing",
+        "category": "Testing",
+        "is_trial": false,
+        "billing_cycle": "yearly",
+        "price_minor": 15999,
+        "current_period_end": "2027-12-15"
+      }
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 201) {
+          const body = res.getBody();
+          if (body.id) bru.setVar("simulator_subscription_id", body.id);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

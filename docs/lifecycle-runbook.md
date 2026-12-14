@@ -26,6 +26,9 @@
 - **Stale/missing provider cancel URLs:** Only mark verified HTTPS URLs; show manual cancellation guidance when `cancel_url` is `null`.
 - **Cross-user access or token replay:** Scope every repository query by `user_id` and rotate refresh tokens atomically with family revocation on reuse.
 
+## Technical Debt Notes
+- Trial cancellation requires a new migration to relax the current database check that only permits active trial rows.
+
 ## Testing & QA Strategy
 - **Unit Tests:** Yearly-to-monthly rounding, month-end/leap-day date advancement, dashboard aggregations, simulator savings, and reminder eligibility.
 - **Integration Tests (Real PostgreSQL):** Auth register/login/refresh/replay/logout, subscription CRUD & ownership isolation (`404` on foreign IDs), status/cancel/archive transitions, and reminder deduplication (`UNIQUE (subscription_id, reminder_type, target_cycle_date)`).

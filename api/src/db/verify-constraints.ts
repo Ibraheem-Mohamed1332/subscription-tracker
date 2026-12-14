@@ -59,6 +59,16 @@ try {
     [reminderId, subscriptionId],
   );
 
+  await client.query(
+    `INSERT INTO subscriptions
+      (user_id, name, category, status, current_period_end, billing_anchor_date,
+       is_trial, trial_ends_at, post_trial_price_minor, post_trial_cycle, canceled_at)
+     VALUES ($1, 'Canceled Trial', 'Other', 'canceled', CURRENT_DATE + 10,
+       CURRENT_DATE + 10, TRUE, NOW() + INTERVAL '10 days', 200, 'monthly', NOW())`,
+    [userId],
+  );
+  console.log("Accepted as expected: canceled trial with canceled_at");
+
   await assertRejected(
     client,
     "negative price_minor",
@@ -88,6 +98,26 @@ try {
        post_trial_price_minor, post_trial_cycle)
      VALUES ($1, 'Invalid Trial', 'Other', 'active', 'monthly', 100,
        CURRENT_DATE + 10, CURRENT_DATE, TRUE, NOW() + INTERVAL '10 days', 200, 'monthly')`,
+    [userId],
+  );
+  await assertRejected(
+    client,
+    "paused trial",
+    `INSERT INTO subscriptions
+      (user_id, name, category, status, current_period_end, billing_anchor_date,
+       is_trial, trial_ends_at, post_trial_price_minor, post_trial_cycle)
+     VALUES ($1, 'Paused Trial', 'Other', 'paused', CURRENT_DATE + 10,
+       CURRENT_DATE + 10, TRUE, NOW() + INTERVAL '10 days', 200, 'monthly')`,
+    [userId],
+  );
+  await assertRejected(
+    client,
+    "canceled trial without canceled_at",
+    `INSERT INTO subscriptions
+      (user_id, name, category, status, current_period_end, billing_anchor_date,
+       is_trial, trial_ends_at, post_trial_price_minor, post_trial_cycle)
+     VALUES ($1, 'Invalid Canceled Trial', 'Other', 'canceled', CURRENT_DATE + 10,
+       CURRENT_DATE + 10, TRUE, NOW() + INTERVAL '10 days', 200, 'monthly')`,
     [userId],
   );
   await assertRejected(

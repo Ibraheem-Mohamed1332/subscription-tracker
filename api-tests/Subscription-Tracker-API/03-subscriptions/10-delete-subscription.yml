@@ -1,14 +1,18 @@
 info:
   name: 10-delete-subscription
   type: http
-  seq: 9
+  seq: 16
 
 http:
   method: DELETE
-  url: "{{base_url}}/api/v1/subscriptions/586c9eb2-c2de-4a05-a717-f99ce67215a4"
+  url: "{{base_url}}/api/v1/subscriptions/:id"
+  params:
+    - name: id
+      value: "{{paid_subscription_id}}"
+      type: path
   auth:
     type: bearer
-    token: "{{access_token_2}}"
+    token: "{{access_token}}"
 
 settings:
   encodeUrl: true

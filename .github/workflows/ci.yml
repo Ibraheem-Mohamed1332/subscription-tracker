@@ -1,0 +1,79 @@
+name: API CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, feat/decision-loop]
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API checks
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: subscription_tracker
+          POSTGRES_USER: ibraheem
+          POSTGRES_PASSWORD: postgres-ci-password
+          TZ: UTC
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ibraheem -d subscription_tracker"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ibraheem:postgres-ci-password@localhost:5432/subscription_tracker
+      JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
+      JWT_ACCESS_TTL_SECONDS: 900
+      REFRESH_TOKEN_TTL_DAYS: 30
+      APP_ORIGIN: http://localhost:8081
+      LOG_LEVEL: error
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: api
+
+      - name: Typecheck
+        run: npm run typecheck
+        working-directory: api
+
+      - name: Build
+        run: npm run build
+        working-directory: api
+
+      - name: Apply database migrations
+        run: npm run db:migrate
+        working-directory: api
+
+      - name: Seed database
+        run: npm run db:seed
+        working-directory: api
+
+      - name: Verify database constraints
+        run: npm run db:verify-constraints
+        working-directory: api
+
+      - name: Run API tests
+        run: npm test
+        working-directory: api

@@ -11,29 +11,53 @@ import {
 import {
   InvalidSubscriptionCursorError,
   subscriptionRepository,
+  type SubscriptionCreatePersistenceInput,
+  type SubscriptionUpdatePersistenceInput,
   type SubscriptionPage,
   type SubscriptionRecord,
+  type SubscriptionSimulatorRecord,
+  type SubscriptionSimulatorSnapshot,
 } from "./subscriptions.repository.js";
 import {
+  ArchiveResponseSchema,
+  SubscriptionCancelResponseSchema,
   SubscriptionListQuerySchema,
   SubscriptionResponseSchema,
+  SubscriptionSimulatorRequestSchema,
+  SubscriptionSimulatorResponseSchema,
   SubscriptionStatusUpdateRequestSchema,
 } from "../../schemas/subscriptions.schema.js";
 import type { ErrorDetail } from "../../schemas/common.schema.js";
+import { localDateAtInstant } from "../../lib/date-time.js";
+import { monthlyEquivalent } from "../../lib/money.js";
+import { estimateCumulativeSavingsMinor } from "./subscriptions.savings.js";
 
 type SubscriptionListFilters = z.infer<typeof SubscriptionListQuerySchema>;
+type SubscriptionSimulatorRequest = z.infer<typeof SubscriptionSimulatorRequestSchema>;
 type SubscriptionStatusUpdate = z.infer<typeof SubscriptionStatusUpdateRequestSchema>;
 type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;
+type ArchiveResponse = z.infer<typeof ArchiveResponseSchema>;
+type SubscriptionCancelResponse = z.infer<typeof SubscriptionCancelResponseSchema>;
+type SubscriptionSimulatorResponse = z.infer<typeof SubscriptionSimulatorResponseSchema>;
 
 export interface SubscriptionRepositoryPort {
+  findUserTimezone(userId: string): Promise<string | null>;
   findUserCurrencyCode(userId: string): Promise<string | null>;
   findById(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
   listForUser(userId: string, filters: SubscriptionListFilters): Promise<SubscriptionPage>;
-  create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionRecord>;
+  listCanceledForUser(userId: string): Promise<SubscriptionRecord[]>;
+  getSimulatorSnapshot(
+    userId: string,
+    subscriptionIds: string[],
+  ): Promise<SubscriptionSimulatorSnapshot | null>;
+  create(
+    userId: string,
+    input: SubscriptionCreatePersistenceInput,
+  ): Promise<SubscriptionRecord>;
   update(
     userId: string,
     subscriptionId: string,
-    input: SubscriptionUpdateInput,
+    input: SubscriptionUpdatePersistenceInput,
   ): Promise<SubscriptionRecord | null>;
   updateStatus(
     userId: string,
@@ -42,15 +66,6 @@ export interface SubscriptionRepositoryPort {
   ): Promise<SubscriptionRecord | null>;
   cancel(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
   delete(userId: string, subscriptionId: string): Promise<boolean>;
-}
-
-export interface SubscriptionCancelResponse {
-  subscription: SubscriptionResponse;
-  archive: {
-    estimated_cumulative_savings_minor: number;
-    currency_code: string;
-    estimate_as_of: string;
-  };
 }
 
 export class SubscriptionServiceError extends Error {
@@ -87,7 +102,25 @@ export class SubscriptionService {
 
   async create(userId: string, input: SubscriptionCreateInput): Promise<SubscriptionResponse> {
     try {
-      return toSubscriptionResponse(await this.repository.create(userId, input));
+      let persistenceInput: SubscriptionCreatePersistenceInput;
+      if (input.is_trial) {
+        const timezone = await this.repository.findUserTimezone(userId);
+        if (!timezone) {
+          throw notFoundError();
+        }
+        const trialEndDate = localDateAtInstant(new Date(input.trial_ends_at), timezone);
+        persistenceInput = {
+          ...input,
+          current_period_end: trialEndDate,
+          billing_anchor_date: trialEndDate,
+        };
+      } else {
+        persistenceInput = {
+          ...input,
+          billing_anchor_date: input.current_period_end,
+        };
+      }
+      return toSubscriptionResponse(await this.repository.create(userId, persistenceInput));
     } catch (error) {
       rethrowMappedError(error);
     }
@@ -99,6 +132,97 @@ export class SubscriptionService {
       throw notFoundError();
     }
     return toSubscriptionResponse(subscription);
+  }
+
+  async archive(userId: string): Promise<ArchiveResponse> {
+    const [currencyCode, timezone, subscriptions] = await Promise.all([
+      this.repository.findUserCurrencyCode(userId),
+      this.repository.findUserTimezone(userId),
+      this.repository.listCanceledForUser(userId),
+    ]);
+    if (!currencyCode || !timezone) {
+      throw notFoundError();
+    }
+
+    const estimateAsOf = new Date();
+    const data = subscriptions.map((subscription) => ({
+      subscription: toSubscriptionResponse(subscription),
+      savings: {
+        estimated_cumulative_savings_minor: estimateCumulativeSavingsMinor(
+          subscription,
+          timezone,
+          estimateAsOf,
+        ),
+        currency_code: currencyCode,
+        estimate_as_of: estimateAsOf.toISOString(),
+      },
+    }));
+    return ArchiveResponseSchema.parse({ data });
+  }
+
+  async simulator(
+    userId: string,
+    input: SubscriptionSimulatorRequest,
+  ): Promise<SubscriptionSimulatorResponse> {
+    const snapshot = await this.repository.getSimulatorSnapshot(
+      userId,
+      input.subscription_ids,
+    );
+    if (
+      !snapshot ||
+      snapshot.requested_subscriptions.length !== input.subscription_ids.length
+    ) {
+      throw notFoundError();
+    }
+
+    if (
+      snapshot.requested_subscriptions.some(
+        (subscription) => subscription.status !== "active" || subscription.is_trial,
+      )
+    ) {
+      throw new SubscriptionServiceError(
+        409,
+        "STATE_CONFLICT",
+        "Only active paid subscriptions can be simulated.",
+      );
+    }
+
+    const requestedById = new Map(
+      snapshot.requested_subscriptions.map((subscription) => [
+        subscription.id.toLowerCase(),
+        subscription,
+      ]),
+    );
+    let monthlySavingsMinor = 0n;
+    for (const id of input.subscription_ids) {
+      const subscription = requestedById.get(id.toLowerCase());
+      if (!subscription) {
+        throw notFoundError();
+      }
+      monthlySavingsMinor += monthlyEquivalent(
+        subscription.price_minor,
+        subscription.billing_cycle,
+      );
+    }
+
+    const totalMonthlySpendMinor = snapshot.active_paid_subscriptions.reduce(
+      (total, subscription) =>
+        total + monthlyEquivalent(subscription.price_minor, subscription.billing_cycle),
+      0n,
+    );
+    const annualSavingsMinor = monthlySavingsMinor * 12n;
+    const remainingMonthlySpendMinor = totalMonthlySpendMinor - monthlySavingsMinor;
+    if (remainingMonthlySpendMinor < 0n) {
+      throw new Error("Selected subscriptions exceed the active paid spend snapshot");
+    }
+
+    return SubscriptionSimulatorResponseSchema.parse({
+      selected_count: input.subscription_ids.length,
+      currency_code: snapshot.currency_code,
+      monthly_savings_minor: toSafeMinorAmountFromBigInt(monthlySavingsMinor),
+      annual_savings_minor: toSafeMinorAmountFromBigInt(annualSavingsMinor),
+      remaining_monthly_spend_minor: toSafeMinorAmountFromBigInt(remainingMonthlySpendMinor),
+    });
   }
 
   async update(
@@ -119,7 +243,20 @@ export class SubscriptionService {
     }
 
     try {
-      const updated = await this.repository.update(userId, subscriptionId, input);
+      let persistenceInput: SubscriptionUpdatePersistenceInput = input;
+      if (current.is_trial && input.trial_ends_at) {
+        const timezone = await this.repository.findUserTimezone(userId);
+        if (!timezone) {
+          throw notFoundError();
+        }
+        const trialEndDate = localDateAtInstant(new Date(input.trial_ends_at), timezone);
+        persistenceInput = {
+          ...input,
+          current_period_end: trialEndDate,
+          billing_anchor_date: trialEndDate,
+        };
+      }
+      const updated = await this.repository.update(userId, subscriptionId, persistenceInput);
       if (!updated) {
         throw notFoundError();
       }
@@ -157,7 +294,10 @@ export class SubscriptionService {
     }
   }
 
-  async cancel(userId: string, subscriptionId: string): Promise<SubscriptionCancelResponse> {
+  async cancel(
+    userId: string,
+    subscriptionId: string,
+  ): Promise<SubscriptionCancelResponse> {
     const current = await this.repository.findById(userId, subscriptionId);
     if (!current) {
       throw notFoundError();
@@ -177,8 +317,11 @@ export class SubscriptionService {
       }
     }
 
-    const currencyCode = await this.repository.findUserCurrencyCode(userId);
-    if (!currencyCode) {
+    const [currencyCode, timezone] = await Promise.all([
+      this.repository.findUserCurrencyCode(userId),
+      this.repository.findUserTimezone(userId),
+    ]);
+    if (!currencyCode || !timezone) {
       throw notFoundError();
     }
     if (!subscription.canceled_at) {
@@ -189,14 +332,19 @@ export class SubscriptionService {
       );
     }
 
-    return {
+    const estimateAsOf = new Date();
+    return SubscriptionCancelResponseSchema.parse({
       subscription: toSubscriptionResponse(subscription),
       archive: {
-        estimated_cumulative_savings_minor: 0,
+        estimated_cumulative_savings_minor: estimateCumulativeSavingsMinor(
+          subscription,
+          timezone,
+          estimateAsOf,
+        ),
         currency_code: currencyCode,
-        estimate_as_of: subscription.canceled_at.toISOString(),
+        estimate_as_of: estimateAsOf.toISOString(),
       },
-    };
+    });
   }
 
   async delete(userId: string, subscriptionId: string): Promise<void> {
@@ -206,7 +354,7 @@ export class SubscriptionService {
   }
 }
 
-function toSubscriptionResponse(record: SubscriptionRecord): SubscriptionResponse {
+export function toSubscriptionResponse(record: SubscriptionRecord): SubscriptionResponse {
   return {
     id: record.id,
     user_id: record.user_id,
@@ -238,6 +386,17 @@ function toSafeMinorAmount(value: string | null): number | null {
   const amount = Number(value);
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new Error("Stored subscription amount is outside the safe integer range");
+  }
+  return amount;
+}
+
+function toSafeMinorAmountFromBigInt(value: bigint): number {
+  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Calculated subscription amount is outside the safe integer range");
+  }
+  const amount = Number(value);
+  if (!Number.isSafeInteger(amount)) {
+    throw new Error("Calculated subscription amount is outside the safe integer range");
   }
   return amount;
 }
