@@ -15,3 +15,7 @@ export const DeviceResponseSchema = z.strictObject({
   last_seen_at: UtcInstantSchema.nullable(),
   invalidated_at: UtcInstantSchema.nullable(),
 });
+
+export const DeviceListResponseSchema = z.strictObject({
+  data: z.array(DeviceResponseSchema),
+});

@@ -206,7 +206,7 @@ export class SubscriptionService {
   }
 }
 
-function toSubscriptionResponse(record: SubscriptionRecord): SubscriptionResponse {
+export function toSubscriptionResponse(record: SubscriptionRecord): SubscriptionResponse {
   return {
     id: record.id,
     user_id: record.user_id,

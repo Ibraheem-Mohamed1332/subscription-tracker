@@ -8,6 +8,8 @@ import { requestIdMiddleware } from "./middleware/request-id.js";
 import { requireAuth } from "./middleware/require-auth.js";
 import { authRoutes } from "./modules/auth/auth.routes.js";
 import { subscriptionRoutes } from "./modules/subscriptions/subscriptions.routes.js";
+import { deviceRoutes } from "./modules/devices/devices.routes.js";
+import { reminderRoutes } from "./modules/reminders/reminders.routes.js";
 import { env } from "./config/env.js";
 
 export const app = express();
@@ -40,6 +42,8 @@ app.get("/api/v1/health", healthHandler);
 app.get("/health", healthHandler);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/subscriptions", requireAuth, subscriptionRoutes);
+app.use("/api/v1/devices", requireAuth, deviceRoutes);
+app.use("/api/v1/reminders", requireAuth, reminderRoutes);
 app.use((_request, response) => {
   response.status(404).json({
     error: {
