@@ -11,6 +11,7 @@ import { subscriptionRoutes } from "./modules/subscriptions/subscriptions.routes
 import { deviceRoutes } from "./modules/devices/devices.routes.js";
 import { reminderRoutes } from "./modules/reminders/reminders.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { presetRoutes } from "./modules/presets/presets.routes.js";
 import { env } from "./config/env.js";
 
 export const app = express();
@@ -41,6 +42,7 @@ const healthHandler: express.RequestHandler = async (_request, response) => {
 
 app.get("/api/v1/health", healthHandler);
 app.get("/health", healthHandler);
+app.use("/api/v1/presets", presetRoutes);
 app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/subscriptions", requireAuth, subscriptionRoutes);
 app.use("/api/v1/devices", requireAuth, deviceRoutes);

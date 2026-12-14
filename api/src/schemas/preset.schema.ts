@@ -9,9 +9,14 @@ export const PresetResponseSchema = z.strictObject({
   category: z.string(),
   cancel_url: z.url().startsWith("https://").nullable(),
   last_verified_date: IsoDateSchema.nullable(),
-  is_active: z.boolean(),
+});
+
+export const PresetListQuerySchema = z.strictObject({
+  category: z.string().trim().min(1).max(80).optional(),
+  search: z.string().trim().min(1).max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
 export const PresetListResponseSchema = z.strictObject({
-  items: z.array(PresetResponseSchema),
+  data: z.array(PresetResponseSchema),
 });
