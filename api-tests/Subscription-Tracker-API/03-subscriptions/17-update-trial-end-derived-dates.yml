@@ -1,0 +1,26 @@
+info:
+  name: 17-update-trial-end-derived-dates
+  type: http
+  seq: 16
+
+http:
+  method: PATCH
+  url: "{{base_url}}/api/v1/subscriptions/:subscriptionId"
+  params:
+    - name: subscriptionId
+      value: "{{trial_date_test_subscription_id}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "trial_ends_at": "2027-02-20T12:00:00Z"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

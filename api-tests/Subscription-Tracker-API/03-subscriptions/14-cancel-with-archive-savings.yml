@@ -1,0 +1,20 @@
+info:
+  name: 14-cancel-with-archive-savings
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/subscriptions/:subscriptionId/cancel"
+  params:
+    - name: subscriptionId
+      value: "{{simulator_subscription_id}}"
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

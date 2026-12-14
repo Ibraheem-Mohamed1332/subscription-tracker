@@ -1,0 +1,20 @@
+info:
+  name: 18-cancel-trial
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{base_url}}/api/v1/subscriptions/:subscriptionId/cancel"
+  params:
+    - name: subscriptionId
+      value: "{{trial_date_test_subscription_id}}"
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

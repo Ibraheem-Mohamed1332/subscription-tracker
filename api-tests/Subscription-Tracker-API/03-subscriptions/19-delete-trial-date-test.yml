@@ -1,0 +1,20 @@
+info:
+  name: 19-delete-trial-date-test
+  type: http
+  seq: 18
+
+http:
+  method: DELETE
+  url: "{{base_url}}/api/v1/subscriptions/:subscriptionId"
+  params:
+    - name: subscriptionId
+      value: "{{trial_date_test_subscription_id}}"
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
