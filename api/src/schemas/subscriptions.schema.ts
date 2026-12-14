@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  CurrencyCodeSchema,
   IsoDateSchema,
   MoneyMinorSchema,
   PaginationSchema,
@@ -97,12 +98,22 @@ export const SubscriptionListResponseSchema = z.strictObject({
   pagination: PaginationSchema,
 });
 
+export const SavingsEstimateSchema = z.strictObject({
+  estimated_cumulative_savings_minor: MoneyMinorSchema,
+  currency_code: CurrencyCodeSchema,
+  estimate_as_of: UtcInstantSchema,
+});
+
 export const ArchiveItemSchema = z.strictObject({
   subscription: SubscriptionResponseSchema,
-  estimated_cumulative_savings_minor: MoneyMinorSchema,
+  savings: SavingsEstimateSchema,
 });
 
 export const ArchiveResponseSchema = z.strictObject({
-  items: z.array(ArchiveItemSchema),
-  pagination: PaginationSchema,
+  data: z.array(ArchiveItemSchema),
+});
+
+export const SubscriptionCancelResponseSchema = z.strictObject({
+  subscription: SubscriptionResponseSchema,
+  archive: SavingsEstimateSchema,
 });

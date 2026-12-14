@@ -34,6 +34,10 @@ subscriptionRoutes.get("/", asyncRoute(async (request, response) => {
   response.status(200).json(await subscriptionService.list(authenticatedUserId(request), filters));
 }));
 
+subscriptionRoutes.get("/archive", asyncRoute(async (request, response) => {
+  response.status(200).json(await subscriptionService.archive(authenticatedUserId(request)));
+}));
+
 subscriptionRoutes.post("/", asyncRoute(async (request, response) => {
   const input = SubscriptionCreateRequestSchema.parse(request.body);
   response.status(201).json(

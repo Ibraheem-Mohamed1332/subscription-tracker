@@ -1,5 +1,6 @@
 import type { SubscriptionRecord } from "../subscriptions/subscriptions.repository.js";
 import { localDateAtInstant } from "../../lib/date-time.js";
+import { monthlyEquivalent } from "../../lib/money.js";
 
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 const MAX_SAFE_MINOR_AMOUNT = BigInt(Number.MAX_SAFE_INTEGER);
@@ -119,20 +120,6 @@ export function aggregateDashboard(
       low_value_subscriptions: lowValueSubscriptions,
     },
   };
-}
-
-function monthlyEquivalent(
-  amount: string | null,
-  cycle: "monthly" | "yearly" | null,
-): bigint {
-  if (amount === null || cycle === null || !/^\d+$/.test(amount)) {
-    throw new Error("Stored subscription pricing is inconsistent");
-  }
-  const minorAmount = BigInt(amount);
-  if (minorAmount > MAX_SAFE_MINOR_AMOUNT) {
-    throw new Error("Stored subscription amount is outside the safe integer range");
-  }
-  return cycle === "yearly" ? (minorAmount + 6n) / 12n : minorAmount;
 }
 
 function toSafeMinorAmount(amount: bigint): number {

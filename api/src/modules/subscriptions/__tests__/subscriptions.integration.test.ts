@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
 import { pool } from "../../../db/pool.js";
+import { signAccessToken } from "../../../lib/auth-crypto.js";
 import { app } from "../../../server.js";
 
 interface AuthResponseBody {
@@ -27,6 +28,21 @@ interface SubscriptionListBody {
     next_cursor: string | null;
     has_more: boolean;
   };
+}
+
+interface SavingsBody {
+  estimated_cumulative_savings_minor: number;
+  currency_code: string;
+  estimate_as_of: string;
+}
+
+interface ArchiveItemBody {
+  subscription: SubscriptionResponseBody;
+  savings: SavingsBody;
+}
+
+interface ArchiveResponseBody {
+  data: ArchiveItemBody[];
 }
 
 const emailA = `subscriptions-test-a-${randomUUID()}@example.test`;
@@ -267,9 +283,32 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   assert.equal(cancelTrial.status, 200);
   const canceledTrialBody = await cancelTrial.json() as {
     subscription: SubscriptionResponseBody;
+    archive: SavingsBody;
   };
+  assert.deepEqual(Object.keys(canceledTrialBody).sort(), ["archive", "subscription"]);
+  assert.deepEqual(Object.keys(canceledTrialBody.archive).sort(), [
+    "currency_code",
+    "estimate_as_of",
+    "estimated_cumulative_savings_minor",
+  ]);
+  assert.ok(canceledTrialBody.archive.estimate_as_of.endsWith("Z"));
   assert.equal(canceledTrialBody.subscription.status, "canceled");
   assert.ok(canceledTrialBody.subscription.canceled_at);
+  const cancelTrialAgain = await sendJson(
+    "POST",
+    `/api/v1/subscriptions/${trialSubscription.id}/cancel`,
+    userA.access_token,
+  );
+  assert.equal(cancelTrialAgain.status, 200);
+  const canceledTrialAgainBody = await cancelTrialAgain.json() as {
+    subscription: SubscriptionResponseBody;
+    archive: SavingsBody;
+  };
+  assert.equal(
+    canceledTrialAgainBody.subscription.canceled_at,
+    canceledTrialBody.subscription.canceled_at,
+  );
+  assert.ok(canceledTrialAgainBody.archive.estimate_as_of >= canceledTrialBody.archive.estimate_as_of);
   const canceledTrialReminder = await pool.query<{ status: string; canceled_at: Date | null }>(
     "SELECT status, canceled_at FROM reminders WHERE id = $1",
     [trialReminderId],
@@ -303,6 +342,7 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   assert.equal(canceled.status, 200);
   const canceledBody = await canceled.json() as {
     subscription: SubscriptionResponseBody;
+    archive: SavingsBody;
   };
   assert.equal(canceledBody.subscription.status, "canceled");
   assert.ok(canceledBody.subscription.canceled_at);
@@ -314,6 +354,55 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
     { status: "active" },
   );
   assert.equal(resumeCanceled.status, 409);
+
+  const cancelForeignUserSubscription = await sendJson(
+    "POST",
+    `/api/v1/subscriptions/${nonUtcTrial.id}/cancel`,
+    userB.access_token,
+  );
+  assert.equal(cancelForeignUserSubscription.status, 200);
+
+  const archiveResponse = await fetch(`${baseUrl}/api/v1/subscriptions/archive`, {
+    headers: bearer(userA.access_token),
+  });
+  assert.equal(archiveResponse.status, 200);
+  const archive = await archiveResponse.json() as ArchiveResponseBody;
+  assert.deepEqual(Object.keys(archive), ["data"]);
+  for (const item of archive.data) {
+    assert.deepEqual(Object.keys(item).sort(), ["savings", "subscription"]);
+    assert.deepEqual(Object.keys(item.savings).sort(), [
+      "currency_code",
+      "estimate_as_of",
+      "estimated_cumulative_savings_minor",
+    ]);
+  }
+  const expectedArchiveOrder = [
+    canceledTrialBody.subscription,
+    canceledBody.subscription,
+  ].sort((left, right) => {
+    const leftCanceledAt = left.canceled_at ?? "";
+    const rightCanceledAt = right.canceled_at ?? "";
+    if (leftCanceledAt !== rightCanceledAt) {
+      return leftCanceledAt < rightCanceledAt ? 1 : -1;
+    }
+    return left.id < right.id ? 1 : left.id > right.id ? -1 : 0;
+  });
+  assert.deepEqual(
+    archive.data.map((item) => item.subscription.id),
+    expectedArchiveOrder.map((subscription) => subscription.id),
+  );
+  assert.equal(
+    archive.data.some((item) => item.subscription.id === secondPaidSubscription.id),
+    false,
+  );
+  assert.equal(
+    archive.data.some((item) => item.subscription.id === nonUtcTrial.id),
+    false,
+  );
+  assert.ok(
+    archive.data.some((item) => item.subscription.id === trialSubscription.id),
+    "a canceled subscription appears in the archive after cancellation",
+  );
 
   const foreignGet = await fetch(
     `${baseUrl}/api/v1/subscriptions/${secondPaidSubscription.id}`,
@@ -362,6 +451,23 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
     { headers: bearer(userA.access_token) },
   );
   assert.equal(getDeleted.status, 404);
+});
+
+test("demo archive includes the seeded canceled subscription and reports its estimate", async (context) => {
+  const demoUserId = "10000000-0000-4000-8000-000000000001";
+  const demoSubscriptionId = "20000000-0000-4000-8000-000000000101";
+  const response = await fetch(`${baseUrl}/api/v1/subscriptions/archive`, {
+    headers: bearer(signAccessToken(demoUserId)),
+  });
+  assert.equal(response.status, 200);
+  const archive = await response.json() as ArchiveResponseBody;
+  const demoItem = archive.data.find(
+    (item) => item.subscription.id === demoSubscriptionId,
+  );
+  assert.ok(demoItem);
+  context.diagnostic(
+    `Seeded demo archive savings: ${demoItem.savings.estimated_cumulative_savings_minor}`,
+  );
 });
 
 async function register(email: string, timezone = "UTC"): Promise<AuthResponseBody> {

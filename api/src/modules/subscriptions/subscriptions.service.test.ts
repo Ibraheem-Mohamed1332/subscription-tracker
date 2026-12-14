@@ -63,6 +63,9 @@ function createRepository(record: SubscriptionRecord | null): {
     async listForUser() {
       return { data: [], pagination: { next_cursor: null, has_more: false } };
     },
+    async listCanceledForUser() {
+      return [];
+    },
     async create() {
       if (!record) {
         throw new Error("No mock subscription record is configured");

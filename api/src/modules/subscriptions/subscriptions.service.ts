@@ -17,22 +17,28 @@ import {
   type SubscriptionRecord,
 } from "./subscriptions.repository.js";
 import {
+  ArchiveResponseSchema,
+  SubscriptionCancelResponseSchema,
   SubscriptionListQuerySchema,
   SubscriptionResponseSchema,
   SubscriptionStatusUpdateRequestSchema,
 } from "../../schemas/subscriptions.schema.js";
 import type { ErrorDetail } from "../../schemas/common.schema.js";
 import { localDateAtInstant } from "../../lib/date-time.js";
+import { estimateCumulativeSavingsMinor } from "./subscriptions.savings.js";
 
 type SubscriptionListFilters = z.infer<typeof SubscriptionListQuerySchema>;
 type SubscriptionStatusUpdate = z.infer<typeof SubscriptionStatusUpdateRequestSchema>;
 type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;
+type ArchiveResponse = z.infer<typeof ArchiveResponseSchema>;
+type SubscriptionCancelResponse = z.infer<typeof SubscriptionCancelResponseSchema>;
 
 export interface SubscriptionRepositoryPort {
   findUserTimezone(userId: string): Promise<string | null>;
   findUserCurrencyCode(userId: string): Promise<string | null>;
   findById(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
   listForUser(userId: string, filters: SubscriptionListFilters): Promise<SubscriptionPage>;
+  listCanceledForUser(userId: string): Promise<SubscriptionRecord[]>;
   create(
     userId: string,
     input: SubscriptionCreatePersistenceInput,
@@ -49,15 +55,6 @@ export interface SubscriptionRepositoryPort {
   ): Promise<SubscriptionRecord | null>;
   cancel(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
   delete(userId: string, subscriptionId: string): Promise<boolean>;
-}
-
-export interface SubscriptionCancelResponse {
-  subscription: SubscriptionResponse;
-  archive: {
-    estimated_cumulative_savings_minor: number;
-    currency_code: string;
-    estimate_as_of: string;
-  };
 }
 
 export class SubscriptionServiceError extends Error {
@@ -124,6 +121,32 @@ export class SubscriptionService {
       throw notFoundError();
     }
     return toSubscriptionResponse(subscription);
+  }
+
+  async archive(userId: string): Promise<ArchiveResponse> {
+    const [currencyCode, timezone, subscriptions] = await Promise.all([
+      this.repository.findUserCurrencyCode(userId),
+      this.repository.findUserTimezone(userId),
+      this.repository.listCanceledForUser(userId),
+    ]);
+    if (!currencyCode || !timezone) {
+      throw notFoundError();
+    }
+
+    const estimateAsOf = new Date();
+    const data = subscriptions.map((subscription) => ({
+      subscription: toSubscriptionResponse(subscription),
+      savings: {
+        estimated_cumulative_savings_minor: estimateCumulativeSavingsMinor(
+          subscription,
+          timezone,
+          estimateAsOf,
+        ),
+        currency_code: currencyCode,
+        estimate_as_of: estimateAsOf.toISOString(),
+      },
+    }));
+    return ArchiveResponseSchema.parse({ data });
   }
 
   async update(
@@ -195,7 +218,10 @@ export class SubscriptionService {
     }
   }
 
-  async cancel(userId: string, subscriptionId: string): Promise<SubscriptionCancelResponse> {
+  async cancel(
+    userId: string,
+    subscriptionId: string,
+  ): Promise<SubscriptionCancelResponse> {
     const current = await this.repository.findById(userId, subscriptionId);
     if (!current) {
       throw notFoundError();
@@ -215,8 +241,11 @@ export class SubscriptionService {
       }
     }
 
-    const currencyCode = await this.repository.findUserCurrencyCode(userId);
-    if (!currencyCode) {
+    const [currencyCode, timezone] = await Promise.all([
+      this.repository.findUserCurrencyCode(userId),
+      this.repository.findUserTimezone(userId),
+    ]);
+    if (!currencyCode || !timezone) {
       throw notFoundError();
     }
     if (!subscription.canceled_at) {
@@ -227,14 +256,19 @@ export class SubscriptionService {
       );
     }
 
-    return {
+    const estimateAsOf = new Date();
+    return SubscriptionCancelResponseSchema.parse({
       subscription: toSubscriptionResponse(subscription),
       archive: {
-        estimated_cumulative_savings_minor: 0,
+        estimated_cumulative_savings_minor: estimateCumulativeSavingsMinor(
+          subscription,
+          timezone,
+          estimateAsOf,
+        ),
         currency_code: currencyCode,
-        estimate_as_of: subscription.canceled_at.toISOString(),
+        estimate_as_of: estimateAsOf.toISOString(),
       },
-    };
+    });
   }
 
   async delete(userId: string, subscriptionId: string): Promise<void> {

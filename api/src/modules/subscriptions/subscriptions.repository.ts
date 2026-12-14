@@ -164,6 +164,17 @@ export class SubscriptionRepository {
     };
   }
 
+  async listCanceledForUser(userId: string): Promise<SubscriptionRecord[]> {
+    const result = await pool.query<SubscriptionRecord>(
+      `SELECT ${subscriptionColumns}
+       FROM subscriptions
+       WHERE user_id = $1 AND status = 'canceled'
+       ORDER BY canceled_at DESC, id DESC`,
+      [userId],
+    );
+    return result.rows;
+  }
+
   async create(
     userId: string,
     input: SubscriptionCreatePersistenceInput,
