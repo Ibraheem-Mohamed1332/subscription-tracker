@@ -57,6 +57,30 @@ export interface SubscriptionPage {
   };
 }
 
+export interface SubscriptionSimulatorRecord {
+  id: string;
+  status: SubscriptionStatus;
+  is_trial: boolean;
+  billing_cycle: "monthly" | "yearly" | null;
+  price_minor: string | null;
+}
+
+export interface SubscriptionSimulatorSnapshot {
+  currency_code: string;
+  requested_subscriptions: SubscriptionSimulatorRecord[];
+  active_paid_subscriptions: Array<
+    Pick<SubscriptionSimulatorRecord, "billing_cycle" | "price_minor">
+  >;
+}
+
+interface SubscriptionSimulatorQueryRow extends QueryResultRow {
+  currency_code: string;
+  requested_subscriptions: SubscriptionSimulatorRecord[];
+  active_paid_subscriptions: Array<
+    Pick<SubscriptionSimulatorRecord, "billing_cycle" | "price_minor">
+  >;
+}
+
 const subscriptionColumns = `id, user_id, preset_id, name, category, notes,
   cancel_url_override, status, billing_cycle, price_minor,
   current_period_end::text AS current_period_end,
@@ -173,6 +197,42 @@ export class SubscriptionRepository {
       [userId],
     );
     return result.rows;
+  }
+
+  async getSimulatorSnapshot(
+    userId: string,
+    subscriptionIds: string[],
+  ): Promise<SubscriptionSimulatorSnapshot | null> {
+    const result = await pool.query<SubscriptionSimulatorQueryRow>(
+      `WITH user_info AS (
+         SELECT currency_code
+         FROM users
+         WHERE id = $1
+       ),
+       requested_subscriptions AS (
+         SELECT id, status, is_trial, billing_cycle, price_minor::text AS price_minor
+         FROM subscriptions
+         WHERE user_id = $1 AND id = ANY($2::uuid[])
+       ),
+       active_paid_subscriptions AS (
+         SELECT billing_cycle, price_minor::text AS price_minor
+         FROM subscriptions
+         WHERE user_id = $1 AND status = 'active' AND is_trial = FALSE
+       )
+       SELECT
+         user_info.currency_code,
+         COALESCE(
+           (SELECT json_agg(requested_subscriptions) FROM requested_subscriptions),
+           '[]'::json
+         ) AS requested_subscriptions,
+         COALESCE(
+           (SELECT json_agg(active_paid_subscriptions) FROM active_paid_subscriptions),
+           '[]'::json
+         ) AS active_paid_subscriptions
+       FROM user_info`,
+      [userId, subscriptionIds],
+    );
+    return result.rows[0] ?? null;
   }
 
   async create(

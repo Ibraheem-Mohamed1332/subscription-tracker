@@ -66,6 +66,29 @@ function createRepository(record: SubscriptionRecord | null): {
     async listCanceledForUser() {
       return [];
     },
+    async getSimulatorSnapshot(requestedUserId, requestedSubscriptionIds) {
+      if (!record || record.user_id !== requestedUserId) {
+        return null;
+      }
+      const pricingRecord = {
+        billing_cycle: record.billing_cycle,
+        price_minor: record.price_minor,
+      };
+      return {
+        currency_code: "USD",
+        requested_subscriptions: requestedSubscriptionIds.includes(record.id)
+          ? [{
+              id: record.id,
+              status: record.status,
+              is_trial: record.is_trial,
+              ...pricingRecord,
+            }]
+          : [],
+        active_paid_subscriptions: record.status === "active" && !record.is_trial
+          ? [pricingRecord]
+          : [],
+      };
+    },
     async create() {
       if (!record) {
         throw new Error("No mock subscription record is configured");

@@ -15,23 +15,30 @@ import {
   type SubscriptionUpdatePersistenceInput,
   type SubscriptionPage,
   type SubscriptionRecord,
+  type SubscriptionSimulatorRecord,
+  type SubscriptionSimulatorSnapshot,
 } from "./subscriptions.repository.js";
 import {
   ArchiveResponseSchema,
   SubscriptionCancelResponseSchema,
   SubscriptionListQuerySchema,
   SubscriptionResponseSchema,
+  SubscriptionSimulatorRequestSchema,
+  SubscriptionSimulatorResponseSchema,
   SubscriptionStatusUpdateRequestSchema,
 } from "../../schemas/subscriptions.schema.js";
 import type { ErrorDetail } from "../../schemas/common.schema.js";
 import { localDateAtInstant } from "../../lib/date-time.js";
+import { monthlyEquivalent } from "../../lib/money.js";
 import { estimateCumulativeSavingsMinor } from "./subscriptions.savings.js";
 
 type SubscriptionListFilters = z.infer<typeof SubscriptionListQuerySchema>;
+type SubscriptionSimulatorRequest = z.infer<typeof SubscriptionSimulatorRequestSchema>;
 type SubscriptionStatusUpdate = z.infer<typeof SubscriptionStatusUpdateRequestSchema>;
 type SubscriptionResponse = z.infer<typeof SubscriptionResponseSchema>;
 type ArchiveResponse = z.infer<typeof ArchiveResponseSchema>;
 type SubscriptionCancelResponse = z.infer<typeof SubscriptionCancelResponseSchema>;
+type SubscriptionSimulatorResponse = z.infer<typeof SubscriptionSimulatorResponseSchema>;
 
 export interface SubscriptionRepositoryPort {
   findUserTimezone(userId: string): Promise<string | null>;
@@ -39,6 +46,10 @@ export interface SubscriptionRepositoryPort {
   findById(userId: string, subscriptionId: string): Promise<SubscriptionRecord | null>;
   listForUser(userId: string, filters: SubscriptionListFilters): Promise<SubscriptionPage>;
   listCanceledForUser(userId: string): Promise<SubscriptionRecord[]>;
+  getSimulatorSnapshot(
+    userId: string,
+    subscriptionIds: string[],
+  ): Promise<SubscriptionSimulatorSnapshot | null>;
   create(
     userId: string,
     input: SubscriptionCreatePersistenceInput,
@@ -147,6 +158,71 @@ export class SubscriptionService {
       },
     }));
     return ArchiveResponseSchema.parse({ data });
+  }
+
+  async simulator(
+    userId: string,
+    input: SubscriptionSimulatorRequest,
+  ): Promise<SubscriptionSimulatorResponse> {
+    const snapshot = await this.repository.getSimulatorSnapshot(
+      userId,
+      input.subscription_ids,
+    );
+    if (
+      !snapshot ||
+      snapshot.requested_subscriptions.length !== input.subscription_ids.length
+    ) {
+      throw notFoundError();
+    }
+
+    if (
+      snapshot.requested_subscriptions.some(
+        (subscription) => subscription.status !== "active" || subscription.is_trial,
+      )
+    ) {
+      throw new SubscriptionServiceError(
+        409,
+        "STATE_CONFLICT",
+        "Only active paid subscriptions can be simulated.",
+      );
+    }
+
+    const requestedById = new Map(
+      snapshot.requested_subscriptions.map((subscription) => [
+        subscription.id.toLowerCase(),
+        subscription,
+      ]),
+    );
+    let monthlySavingsMinor = 0n;
+    for (const id of input.subscription_ids) {
+      const subscription = requestedById.get(id.toLowerCase());
+      if (!subscription) {
+        throw notFoundError();
+      }
+      monthlySavingsMinor += monthlyEquivalent(
+        subscription.price_minor,
+        subscription.billing_cycle,
+      );
+    }
+
+    const totalMonthlySpendMinor = snapshot.active_paid_subscriptions.reduce(
+      (total, subscription) =>
+        total + monthlyEquivalent(subscription.price_minor, subscription.billing_cycle),
+      0n,
+    );
+    const annualSavingsMinor = monthlySavingsMinor * 12n;
+    const remainingMonthlySpendMinor = totalMonthlySpendMinor - monthlySavingsMinor;
+    if (remainingMonthlySpendMinor < 0n) {
+      throw new Error("Selected subscriptions exceed the active paid spend snapshot");
+    }
+
+    return SubscriptionSimulatorResponseSchema.parse({
+      selected_count: input.subscription_ids.length,
+      currency_code: snapshot.currency_code,
+      monthly_savings_minor: toSafeMinorAmountFromBigInt(monthlySavingsMinor),
+      annual_savings_minor: toSafeMinorAmountFromBigInt(annualSavingsMinor),
+      remaining_monthly_spend_minor: toSafeMinorAmountFromBigInt(remainingMonthlySpendMinor),
+    });
   }
 
   async update(
@@ -310,6 +386,17 @@ function toSafeMinorAmount(value: string | null): number | null {
   const amount = Number(value);
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new Error("Stored subscription amount is outside the safe integer range");
+  }
+  return amount;
+}
+
+function toSafeMinorAmountFromBigInt(value: bigint): number {
+  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Calculated subscription amount is outside the safe integer range");
+  }
+  const amount = Number(value);
+  if (!Number.isSafeInteger(amount)) {
+    throw new Error("Calculated subscription amount is outside the safe integer range");
   }
   return amount;
 }

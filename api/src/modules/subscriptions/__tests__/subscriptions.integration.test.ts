@@ -45,6 +45,23 @@ interface ArchiveResponseBody {
   data: ArchiveItemBody[];
 }
 
+interface SimulatorResponseBody {
+  selected_count: number;
+  currency_code: string;
+  monthly_savings_minor: number;
+  annual_savings_minor: number;
+  remaining_monthly_spend_minor: number;
+}
+
+interface ErrorBody {
+  error: {
+    code: string;
+    message: string;
+    details: Array<{ field: string; message: string }>;
+    request_id: string;
+  };
+}
+
 const emailA = `subscriptions-test-a-${randomUUID()}@example.test`;
 const emailB = `subscriptions-test-b-${randomUUID()}@example.test`;
 const testEmails = [emailA, emailB];
@@ -91,6 +108,26 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   const userA = await register(emailA);
   const userB = await register(emailB, "America/Los_Angeles");
 
+  const duplicateSimulatorId = randomUUID();
+  const invalidSimulatorRequests: unknown[] = [
+    [],
+    [duplicateSimulatorId, duplicateSimulatorId],
+    ["not-a-uuid"],
+    Array.from({ length: 101 }, () => randomUUID()),
+  ];
+  for (const subscriptionIds of invalidSimulatorRequests) {
+    const invalidSimulator = await sendJson(
+      "POST",
+      "/api/v1/subscriptions/simulator",
+      userA.access_token,
+      { subscription_ids: subscriptionIds },
+    );
+    assert.equal(invalidSimulator.status, 422);
+    const invalidSimulatorBody = await invalidSimulator.json() as ErrorBody;
+    assert.equal(invalidSimulatorBody.error.code, "VALIDATION_ERROR");
+    assert.ok(invalidSimulatorBody.error.details.length > 0);
+  }
+
   const paid = await sendJson(
     "POST",
     "/api/v1/subscriptions",
@@ -119,12 +156,44 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
       name: "Second paid plan",
       category: "Entertainment",
       billing_cycle: "yearly",
-      price_minor: 9999,
+      price_minor: 15999,
       current_period_end: "2030-01-01",
     },
   );
   assert.equal(secondPaid.status, 201);
   const secondPaidSubscription = await secondPaid.json() as SubscriptionResponseBody;
+
+  const dashboardBeforeSimulator = await fetch(`${baseUrl}/api/v1/dashboard`, {
+    headers: bearer(userA.access_token),
+  });
+  assert.equal(dashboardBeforeSimulator.status, 200);
+  const dashboardBeforeSimulatorBody = await dashboardBeforeSimulator.json() as {
+    summary: { monthly_spend_minor: number };
+  };
+  const simulatorResponse = await sendJson(
+    "POST",
+    "/api/v1/subscriptions/simulator",
+    userA.access_token,
+    { subscription_ids: [paidSubscription.id, secondPaidSubscription.id] },
+  );
+  assert.equal(simulatorResponse.status, 200);
+  const simulatorBody = await simulatorResponse.json() as SimulatorResponseBody;
+  assert.deepEqual(Object.keys(simulatorBody).sort(), [
+    "annual_savings_minor",
+    "currency_code",
+    "monthly_savings_minor",
+    "remaining_monthly_spend_minor",
+    "selected_count",
+  ]);
+  assert.equal(simulatorBody.selected_count, 2);
+  assert.equal(simulatorBody.currency_code, "USD");
+  assert.equal(simulatorBody.monthly_savings_minor, 1299 + 1333);
+  assert.equal(simulatorBody.annual_savings_minor, (1299 + 1333) * 12);
+  assert.equal(
+    simulatorBody.remaining_monthly_spend_minor,
+    dashboardBeforeSimulatorBody.summary.monthly_spend_minor -
+      simulatorBody.monthly_savings_minor,
+  );
 
   const trial = await sendJson(
     "POST",
@@ -146,6 +215,14 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   assert.ok(trialSubscription.trial_ends_at);
   assert.equal(trialSubscription.current_period_end, "2030-01-01");
   assert.equal(trialSubscription.billing_anchor_date, "2030-01-01");
+  const trialSimulator = await sendJson(
+    "POST",
+    "/api/v1/subscriptions/simulator",
+    userA.access_token,
+    { subscription_ids: [trialSubscription.id] },
+  );
+  assert.equal(trialSimulator.status, 409);
+  assert.equal((await trialSimulator.json() as ErrorBody).error.code, "STATE_CONFLICT");
 
   const trialWithClientPeriodEnd = await sendJson(
     "POST",
@@ -180,6 +257,27 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   const nonUtcTrial = await nonUtcTrialResponse.json() as SubscriptionResponseBody;
   assert.equal(nonUtcTrial.current_period_end, "2030-06-14");
   assert.equal(nonUtcTrial.billing_anchor_date, "2030-06-14");
+
+  const foreignSimulator = await sendJson(
+    "POST",
+    "/api/v1/subscriptions/simulator",
+    userA.access_token,
+    { subscription_ids: [nonUtcTrial.id] },
+  );
+  const unknownSimulator = await sendJson(
+    "POST",
+    "/api/v1/subscriptions/simulator",
+    userA.access_token,
+    { subscription_ids: [randomUUID()] },
+  );
+  assert.equal(foreignSimulator.status, 404);
+  assert.equal(unknownSimulator.status, 404);
+  const foreignSimulatorBody = await foreignSimulator.json() as ErrorBody;
+  const unknownSimulatorBody = await unknownSimulator.json() as ErrorBody;
+  assert.deepEqual(
+    withoutRequestId(foreignSimulatorBody.error),
+    withoutRequestId(unknownSimulatorBody.error),
+  );
 
   const invalidTrial = await sendJson(
     "POST",
@@ -324,6 +422,14 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   );
   assert.equal(paused.status, 200);
   assert.equal((await paused.json() as SubscriptionResponseBody).status, "paused");
+  const pausedSimulator = await sendJson(
+    "POST",
+    "/api/v1/subscriptions/simulator",
+    userA.access_token,
+    { subscription_ids: [paidSubscription.id] },
+  );
+  assert.equal(pausedSimulator.status, 409);
+  assert.equal((await pausedSimulator.json() as ErrorBody).error.code, "STATE_CONFLICT");
 
   const resumed = await sendJson(
     "PATCH",
@@ -346,6 +452,14 @@ test("subscription CRUD, filtering, lifecycle, and ownership use PostgreSQL", as
   };
   assert.equal(canceledBody.subscription.status, "canceled");
   assert.ok(canceledBody.subscription.canceled_at);
+  const canceledSimulator = await sendJson(
+    "POST",
+    "/api/v1/subscriptions/simulator",
+    userA.access_token,
+    { subscription_ids: [paidSubscription.id] },
+  );
+  assert.equal(canceledSimulator.status, 409);
+  assert.equal((await canceledSimulator.json() as ErrorBody).error.code, "STATE_CONFLICT");
 
   const resumeCanceled = await sendJson(
     "PATCH",
@@ -503,4 +617,9 @@ async function sendJson(
 
 function bearer(accessToken: string): HeadersInit {
   return { authorization: `Bearer ${accessToken}` };
+}
+
+function withoutRequestId(error: ErrorBody["error"]): Omit<ErrorBody["error"], "request_id"> {
+  const { request_id: _requestId, ...body } = error;
+  return body;
 }

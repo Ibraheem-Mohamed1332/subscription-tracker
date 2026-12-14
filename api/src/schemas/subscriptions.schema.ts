@@ -117,3 +117,29 @@ export const SubscriptionCancelResponseSchema = z.strictObject({
   subscription: SubscriptionResponseSchema,
   archive: SavingsEstimateSchema,
 });
+
+export const SubscriptionSimulatorRequestSchema = z.strictObject({
+  subscription_ids: z.array(UuidSchema).min(1).max(100).superRefine((ids, context) => {
+    const seen = new Set<string>();
+    ids.forEach((id, index) => {
+      const normalizedId = id.toLowerCase();
+      if (seen.has(normalizedId)) {
+        context.addIssue({
+          code: "custom",
+          message: "Subscription IDs must be unique.",
+          path: [index],
+        });
+      } else {
+        seen.add(normalizedId);
+      }
+    });
+  }),
+});
+
+export const SubscriptionSimulatorResponseSchema = z.strictObject({
+  selected_count: z.number().int().min(1).max(100),
+  currency_code: CurrencyCodeSchema,
+  monthly_savings_minor: MoneyMinorSchema,
+  annual_savings_minor: MoneyMinorSchema,
+  remaining_monthly_spend_minor: MoneyMinorSchema,
+});
