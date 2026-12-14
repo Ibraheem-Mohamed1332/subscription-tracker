@@ -6,7 +6,19 @@ info:
 http:
   method: GET
   url: "{{base_url}}/api/v1/dashboard"
-  auth: inherit
+  auth:
+    type: bearer
+    token: "{{access_token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        test("Dashboard requires a valid access token and returns its response", function() {
+          expect(res.getStatus()).to.equal(200);
+          expect(res.getBody()).to.have.property("exceptions");
+          expect(res.getBody().exceptions).to.have.property("upcoming_renewals");
+        });
 
 settings:
   encodeUrl: true
