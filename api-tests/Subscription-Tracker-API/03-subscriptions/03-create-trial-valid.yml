@@ -1,7 +1,7 @@
 info:
   name: 03-create-trial-valid
   type: http
-  seq: 3
+  seq: 6
 
 http:
   method: POST

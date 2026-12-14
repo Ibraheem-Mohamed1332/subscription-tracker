@@ -18,6 +18,7 @@ http:
     - name: limit
       value: "20"
       type: query
+      disabled: true
   auth: inherit
 
 settings:

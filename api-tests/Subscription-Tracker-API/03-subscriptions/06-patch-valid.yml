@@ -1,7 +1,7 @@
 info:
   name: 06-patch-valid
   type: http
-  seq: 5
+  seq: 12
 
 http:
   method: PATCH

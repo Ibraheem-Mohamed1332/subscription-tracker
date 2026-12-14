@@ -5,17 +5,17 @@ info:
 
 http:
   method: GET
-  url: "{{base_url}}/api/v1/reminders"
+  url: "{{base_url}}/api/v1/reminders?unread_only=true&limit=20"
   params:
     - name: unread_only
       value: "true"
       type: query
-      disabled: true
     - name: limit
       value: "20"
       type: query
-      disabled: true
-  auth: inherit
+  auth:
+    type: bearer
+    token: "{{access_token}}"
 
 settings:
   encodeUrl: true

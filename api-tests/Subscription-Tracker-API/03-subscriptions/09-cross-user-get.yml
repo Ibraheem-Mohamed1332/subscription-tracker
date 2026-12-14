@@ -1,7 +1,7 @@
 info:
   name: 09-cross-user-get
   type: http
-  seq: 8
+  seq: 3
 
 http:
   method: GET
@@ -12,7 +12,7 @@ http:
       type: path
   auth:
     type: bearer
-    token: "{{access_token_2}}"
+    token: "{{access_token}}"
 
 settings:
   encodeUrl: true

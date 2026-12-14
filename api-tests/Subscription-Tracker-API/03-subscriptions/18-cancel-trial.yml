@@ -1,7 +1,7 @@
 info:
   name: 18-cancel-trial
   type: http
-  seq: 17
+  seq: 11
 
 http:
   method: POST

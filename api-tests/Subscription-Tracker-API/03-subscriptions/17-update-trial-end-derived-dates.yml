@@ -1,7 +1,7 @@
 info:
   name: 17-update-trial-end-derived-dates
   type: http
-  seq: 16
+  seq: 15
 
 http:
   method: PATCH

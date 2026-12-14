@@ -1,7 +1,7 @@
 info:
   name: 11-create-simulator-plan
   type: http
-  seq: 10
+  seq: 7
 
 http:
   method: POST
@@ -10,14 +10,16 @@ http:
     type: json
     data: |-
       {
-        "name": "Bruno simulator test plan",
+        "name": "ibraheem testing",
         "category": "Testing",
         "is_trial": false,
         "billing_cycle": "yearly",
         "price_minor": 15999,
         "current_period_end": "2027-12-15"
       }
-  auth: inherit
+  auth:
+    type: bearer
+    token: "{{access_token}}"
 
 runtime:
   scripts:

@@ -1,7 +1,7 @@
 info:
   name: 16-create-trial-for-date-test
   type: http
-  seq: 15
+  seq: 10
 
 http:
   method: POST

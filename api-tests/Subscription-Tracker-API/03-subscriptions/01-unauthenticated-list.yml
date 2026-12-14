@@ -6,9 +6,6 @@ info:
 http:
   method: GET
   url: "{{base_url}}/api/v1/subscriptions"
-  auth:
-    type: bearer
-    token: "{{access_token}}"
 
 runtime:
   scripts:
