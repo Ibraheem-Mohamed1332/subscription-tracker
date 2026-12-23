@@ -149,14 +149,12 @@ export function RegisterScreen() {
   const banner = error === null ? null : bannerMessage(error);
 
   return (
-    <AuthPage
-      activeTab="register"
-      onLoginPress={() => router.push("/(auth)/sign-in")}
-      onRegisterPress={() => undefined}
-      subtitle="Less headache, More control"
-      title="Sign Up"
-    >
-      {banner ? <ErrorBanner title={banner.title} message={banner.message} /> : null}
+    <AuthPage activeTab="register">
+      <ErrorBanner
+        title={banner?.title ?? ""}
+        message={banner?.message ?? ""}
+        visible={banner !== null}
+      />
       <View style={styles.fields}>
         <FormField
           autoCapitalize="none"

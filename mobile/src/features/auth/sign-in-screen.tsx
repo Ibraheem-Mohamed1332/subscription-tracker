@@ -94,14 +94,12 @@ export function SignInScreen() {
   const banner = error === null ? null : bannerMessage(error);
 
   return (
-    <AuthPage
-      activeTab="login"
-      onLoginPress={() => undefined}
-      onRegisterPress={() => router.push("/(auth)/register")}
-      subtitle="welcome back"
-      title="Login"
-    >
-      {banner ? <ErrorBanner title={banner.title} message={banner.message} /> : null}
+    <AuthPage activeTab="login">
+      <ErrorBanner
+        title={banner?.title ?? ""}
+        message={banner?.message ?? ""}
+        visible={banner !== null}
+      />
       <View style={styles.fields}>
         <FormField
           autoCapitalize="none"

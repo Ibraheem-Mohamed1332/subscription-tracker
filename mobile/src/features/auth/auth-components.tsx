@@ -1,4 +1,4 @@
-import { useState, type PropsWithChildren } from "react";
+import { useEffect, useState, type PropsWithChildren } from "react";
 import {
   Modal,
   Pressable,
@@ -9,8 +9,17 @@ import {
   View,
   type TextInputProps,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, {
+  Easing,
+  LinearTransition,
+  runOnJS,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { APP_NAME } from "../../shared/constants/app";
+import { AUTH_ANIMATION_DURATIONS_MS } from "../../shared/animation-constants";
 import { colors, radii, spacing } from "../../shared/theme";
 
 export interface SelectOption {
@@ -18,50 +27,136 @@ export interface SelectOption {
   value: string;
 }
 
-export function AuthPage({
-  subtitle,
-  title,
+export function AuthHeader({
   activeTab,
   onLoginPress,
   onRegisterPress,
-  children,
-}: PropsWithChildren<{
-  subtitle: string;
-  title: string;
+}: {
   activeTab: "login" | "register";
   onLoginPress: () => void;
   onRegisterPress: () => void;
-}>) {
+}) {
+  const subtitle = activeTab === "login" ? "welcome back" : "Less headache, More control";
+  const title = activeTab === "login" ? "Login" : "Sign Up";
+  const titleStyle = useAuthContentStyle(activeTab);
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.brand}>{APP_NAME}</Text>
-        <Text style={styles.subtitle}>{subtitle}</Text>
+    <View style={styles.header}>
+      <Text style={styles.brand}>{APP_NAME}</Text>
+      <Text style={styles.subtitle}>{subtitle}</Text>
+      <Animated.View style={titleStyle}>
         <Text style={styles.title}>{title}</Text>
-        <View style={styles.divider} />
-        <View style={styles.tabs}>
-          <View style={[styles.activeTab, activeTab === "register" && styles.registerTab]} />
-          <Pressable
-            accessibilityRole="button"
-            onPress={onLoginPress}
-            style={styles.tabButton}
-          >
-            <Text style={[styles.tabLabel, styles.loginTabLabel]}>Log in</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onRegisterPress}
-            style={styles.tabButton}
-          >
-            <Text style={[styles.tabLabel, styles.registerTabLabel]}>Sign up</Text>
-          </Pressable>
-        </View>
+      </Animated.View>
+      <View style={styles.divider} />
+      <AuthTabs
+        activeTab={activeTab}
+        onLoginPress={onLoginPress}
+        onRegisterPress={onRegisterPress}
+      />
+    </View>
+  );
+}
+
+export function AuthPage({
+  activeTab,
+  children,
+}: PropsWithChildren<{ activeTab: "login" | "register" }>) {
+  const contentStyle = useAuthContentStyle(activeTab);
+  const reduceMotion = useReducedMotion();
+
+  return (
+    <ScrollView
+      style={styles.formScroll}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Animated.View
+        layout={
+          reduceMotion
+            ? undefined
+            : LinearTransition.duration(AUTH_ANIMATION_DURATIONS_MS.layout)
+        }
+        style={contentStyle}
+      >
         {children}
-      </ScrollView>
-    </SafeAreaView>
+      </Animated.View>
+    </ScrollView>
+  );
+}
+
+function useAuthContentStyle(activeTab: "login" | "register") {
+  const progress = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (reduceMotion) {
+      progress.value = 1;
+      return;
+    }
+
+    progress.value = 0;
+    progress.value = withTiming(1, {
+      duration: AUTH_ANIMATION_DURATIONS_MS.titleAndForm,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [activeTab, progress, reduceMotion]);
+
+  return useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: 8 * (1 - progress.value) }],
+  }));
+}
+
+function AuthTabs({
+  activeTab,
+  onLoginPress,
+  onRegisterPress,
+}: {
+  activeTab: "login" | "register";
+  onLoginPress: () => void;
+  onRegisterPress: () => void;
+}) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const translateX = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    const target = activeTab === "register" ? Math.max(0, trackWidth / 2 - 4) : 0;
+    if (reduceMotion || trackWidth === 0) {
+      translateX.value = target;
+      return;
+    }
+    translateX.value = withTiming(target, {
+      duration: AUTH_ANIMATION_DURATIONS_MS.tabPill,
+      easing: Easing.out(Easing.cubic),
+    });
+  }, [activeTab, reduceMotion, trackWidth, translateX]);
+
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
+  return (
+    <View
+      onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+      style={styles.tabs}
+    >
+      <Animated.View style={[styles.activeTab, pillStyle]} />
+      <Pressable
+        accessibilityRole="button"
+        onPress={onLoginPress}
+        style={styles.tabButton}
+      >
+        <Text style={[styles.tabLabel, styles.loginTabLabel]}>Log in</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onRegisterPress}
+        style={styles.tabButton}
+      >
+        <Text style={[styles.tabLabel, styles.registerTabLabel]}>Sign up</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -71,8 +166,17 @@ export function FormField({
   helper,
   ...inputProps
 }: TextInputProps & { label: string; error?: string; helper?: string }) {
+  const reduceMotion = useReducedMotion();
+
   return (
-    <View style={styles.field}>
+    <Animated.View
+      layout={
+        reduceMotion
+          ? undefined
+          : LinearTransition.duration(AUTH_ANIMATION_DURATIONS_MS.layout)
+      }
+      style={styles.field}
+    >
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
         {...inputProps}
@@ -81,7 +185,7 @@ export function FormField({
       />
       {helper ? <Text style={styles.helper}>{helper}</Text> : null}
       {error ? <Text style={styles.fieldError}>{error}</Text> : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -99,10 +203,18 @@ export function SelectField({
   error?: string;
 }) {
   const [visible, setVisible] = useState(false);
+  const reduceMotion = useReducedMotion();
   const selected = options.find((option) => option.value === value);
 
   return (
-    <View style={styles.field}>
+    <Animated.View
+      layout={
+        reduceMotion
+          ? undefined
+          : LinearTransition.duration(AUTH_ANIMATION_DURATIONS_MS.layout)
+      }
+      style={styles.field}
+    >
       <Text style={styles.fieldLabel}>{label}</Text>
       <Pressable
         accessibilityRole="button"
@@ -142,16 +254,74 @@ export function SelectField({
           </View>
         </Pressable>
       </Modal>
-    </View>
+    </Animated.View>
   );
 }
 
-export function ErrorBanner({ title, message }: { title: string; message: string }) {
+export function ErrorBanner({
+  title,
+  message,
+  visible,
+}: {
+  title: string;
+  message: string;
+  visible: boolean;
+}) {
+  const [mounted, setMounted] = useState(visible);
+  const [displayed, setDisplayed] = useState({ title, message });
+  const progress = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    if (visible) {
+      setMounted(true);
+      setDisplayed({ title, message });
+      if (reduceMotion) {
+        progress.value = 1;
+        return;
+      }
+      progress.value = 0;
+      progress.value = withTiming(1, {
+        duration: AUTH_ANIMATION_DURATIONS_MS.errorEnter,
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    if (reduceMotion) {
+      progress.value = 0;
+      setMounted(false);
+      return;
+    }
+    progress.value = withTiming(
+      0,
+      { duration: AUTH_ANIMATION_DURATIONS_MS.errorExit },
+      (finished) => {
+        if (finished) runOnJS(setMounted)(false);
+      },
+    );
+  }, [message, mounted, progress, reduceMotion, title, visible]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateY: -6 * (1 - progress.value) }],
+  }));
+
+  if (!mounted) return null;
+
   return (
-    <View accessibilityRole="alert" style={styles.banner}>
-      <Text style={styles.bannerTitle}>{title}</Text>
-      <Text style={styles.bannerMessage}>{message}</Text>
-    </View>
+    <Animated.View
+      accessibilityRole="alert"
+      layout={
+        reduceMotion
+          ? undefined
+          : LinearTransition.duration(AUTH_ANIMATION_DURATIONS_MS.layout)
+      }
+      style={[styles.banner, animatedStyle]}
+    >
+      <Text style={styles.bannerTitle}>{displayed.title}</Text>
+      <Text style={styles.bannerMessage}>{displayed.message}</Text>
+    </Animated.View>
   );
 }
 
@@ -166,14 +336,35 @@ export function SubmitButton({
   pending: boolean;
   onPress: () => void;
 }) {
+  const scale = useSharedValue(1);
+  const reduceMotion = useReducedMotion();
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  const animateScale = (value: number) => {
+    scale.value = reduceMotion
+      ? value
+      : withTiming(value, { duration: AUTH_ANIMATION_DURATIONS_MS.buttonPress });
+  };
+
   return (
     <Pressable
       accessibilityRole="button"
       disabled={pending}
       onPress={onPress}
-      style={[styles.submitButton, pending ? styles.submitPending : null]}
+      onPressIn={() => animateScale(0.98)}
+      onPressOut={() => animateScale(1)}
     >
-      <Text style={styles.submitText}>{pending ? pendingLabel : label}</Text>
+      <Animated.View
+        style={[
+          styles.submitButton,
+          pending ? styles.submitPending : null,
+          animatedStyle,
+        ]}
+      >
+        <Text style={styles.submitText}>{pending ? pendingLabel : label}</Text>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -197,14 +388,18 @@ export function AuthLink({
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
+  header: {
+    paddingHorizontal: spacing.page,
+    paddingTop: spacing.section,
+  },
+  formScroll: {
     backgroundColor: colors.background,
+    flex: 1,
   },
   content: {
     flexGrow: 1,
     paddingHorizontal: spacing.page,
-    paddingTop: spacing.section,
+    paddingTop: spacing.small,
     paddingBottom: spacing.large,
   },
   brand: {
@@ -247,10 +442,6 @@ const styles = StyleSheet.create({
     left: 4,
     position: "absolute",
     top: 4,
-    width: "49%",
-  },
-  registerTab: {
-    left: "50%",
     width: "49%",
   },
   tabLabel: {
