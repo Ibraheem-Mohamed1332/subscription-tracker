@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "orbit",
+    "slug": "subscription-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "subscription-tracker",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
