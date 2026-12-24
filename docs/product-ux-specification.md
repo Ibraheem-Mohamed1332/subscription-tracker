@@ -32,15 +32,18 @@ Subscription Tracker is an Android-first mobile app for students, young professi
 - Multi-currency FX conversion (currency is chosen once at sign-up and immutable in MVP).
 - Family/shared cost splitting, price-hike detection, password reset, social login, account deletion, and iOS/web clients.
 
+## Tab Navigation
+Four tabs: **Home**, **Subs**, **Insights**, **Settings**. **Alerts** are opened from the bell (not a tab). **Archive** is reached from Settings (not a separate tab). Auth screens sit outside the authenticated tab area.
+
 ## Frozen 8-Screen Mobile Set
-1. **Auth** (Sign in / Register)
-2. **Dashboard** (Hero spend summary, exception buckets, category breakdown)
-3. **Add / Edit** (With preset catalog picker and paid vs. trial mode)
-4. **Subscription Detail** (Terms, rating, pause/resume, cancel action, external cancel link/guidance)
-5. **Simulator** (Toggle subscriptions to preview monthly & annual savings)
-6. **Archive** (Canceled subscriptions with estimated savings)
-7. **Alerts** (In-app reminders with `keep` and `cancel` actions)
-8. **Settings** (Account profile, timezone, currency display, device/notification info)
+1. **Auth** (Sign in / Register) — unauthenticated entry
+2. **Dashboard** → Home tab (Hero spend summary, exception buckets, category breakdown)
+3. **Add / Edit** → Subs tab (With preset catalog picker and paid vs. trial mode)
+4. **Subscription Detail** → Subs tab (Terms, rating, pause/resume, cancel action, external cancel link/guidance)
+5. **Simulator** → Insights tab (Toggle subscriptions to preview monthly & annual savings)
+6. **Archive** → from Settings (Canceled subscriptions with estimated savings)
+7. **Alerts** → from the bell (In-app reminders with `keep` and `cancel` actions)
+8. **Settings** → Settings tab (Account profile, timezone, currency display, device/notification info)
 
 ## Core UX Principles & Copy Guardrails
 - **Pre-Charge Decisions:** Prioritize upcoming renewals and expiring trials over static inventory lists.

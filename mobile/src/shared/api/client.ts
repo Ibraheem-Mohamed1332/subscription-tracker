@@ -13,11 +13,11 @@ import {
 const REQUEST_TIMEOUT_MS = 10_000;
 let refreshPromise: Promise<string> | null = null;
 
-const ErrorEnvelopeSchema = z.strictObject({
-  error: z.strictObject({
+const ErrorEnvelopeSchema = z.object({
+  error: z.object({
     code: z.string(),
     message: z.string(),
-    details: z.array(z.strictObject({
+    details: z.array(z.object({
       field: z.string(),
       message: z.string(),
     })),

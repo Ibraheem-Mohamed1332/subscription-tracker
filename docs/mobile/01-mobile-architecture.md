@@ -242,7 +242,34 @@ Use non-color-only indicators, readable text scaling, and a minimum 48dp interac
 | MOB-ADR-009 | Push provider and backend worker deployment | Open |
 | MOB-ADR-010 | Detailed route hierarchy | Pending user-flow specification |
 
-## 13. Exit criteria
+## 13. Reminder Timing
+
+Reminder schedules are proposed and may change before S1 if rejected:
+
+- Trials: `trial_48h` and `trial_24h` (scheduled_at = trial_ends_at minus 48h / 24h)
+- Monthly paid: renewal reminders at 2 days before the cycle date
+- Yearly paid: renewal reminders at 7 days and 1 day before the cycle date
+- All renewals scheduled at 09:00 user local time
+
+## 14. Cut List
+
+The following are explicitly cut from MVP scope:
+
+- Social login
+- Weekly billing
+- Custom reminders
+- Snooze
+- Price alerts
+- Spend trend
+- Provider pause/downgrade
+- Push (deferred; in-app alerts remain the fallback)
+- Calendar screen
+
+## 15. Design Artifacts
+
+Visual design frames live in `docs/mobile/designs/` and are exported there for implementation reference. This document does not prescribe color, typography, spacing, or icon choices.
+
+## 16. Exit criteria
 
 This architecture document is ready to guide feature planning when approved decisions are reflected accurately, open decisions remain visibly open, mobile/backend responsibilities are separated, the API contract is identified as authoritative, push prerequisites and fallback are explicit, and MVP/post-MVP boundaries are clear.
 
