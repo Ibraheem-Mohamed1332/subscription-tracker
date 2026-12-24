@@ -13,6 +13,7 @@ export const CATEGORIES = [
 export const SubscriptionStatusSchema = z.enum(["active", "paused", "canceled"]);
 export const BillingCycleSchema = z.enum(["monthly", "yearly"]);
 export const ValueRatingSchema = z.enum(["essential", "occasional", "unused"]);
+export type ValueRating = z.infer<typeof ValueRatingSchema>;
 
 export const SubscriptionResponseSchema = z.object({
   id: z.uuid(),
@@ -113,6 +114,10 @@ export const ArchiveResponseSchema = z.object({
 export const SubscriptionCancelResponseSchema = z.object({
   subscription: SubscriptionResponseSchema,
   archive: SavingsEstimateSchema,
+});
+
+export const SubscriptionSimulatorRequestSchema = z.strictObject({
+  subscription_ids: z.array(z.uuid()).min(1).max(100),
 });
 
 export const SubscriptionSimulatorResponseSchema = z.object({

@@ -31,7 +31,9 @@ import {
   SubscriptionCreateRequestSchema,
   SubscriptionResponseSchema,
   type Preset,
+  type ValueRating,
 } from "./subscriptions.schemas";
+import { RatingControl } from "./rating-control";
 
 interface FormErrors {
   name?: string;
@@ -95,6 +97,7 @@ export function AddSubscriptionScreen() {
   const [renewalDate, setRenewalDate] = useState(localTodayIsoDate);
   const [trialDate, setTrialDate] = useState(localTodayIsoDate);
   const [trialTime, setTrialTime] = useState("12:00");
+  const [rating, setRating] = useState<ValueRating | null>(null);
   const [notes, setNotes] = useState("");
   const [fields, setFields] = useState<FormErrors>({});
   const [error, setError] = useState<unknown>(null);
@@ -137,6 +140,7 @@ export function AddSubscriptionScreen() {
       : "Other";
     setCategory(presetCategoryValue);
     setIsTrial(false);
+    setRating(null);
     setMode("form");
     setFields({});
     setError(null);
@@ -152,6 +156,7 @@ export function AddSubscriptionScreen() {
     setRenewalDate(localTodayIsoDate());
     setTrialDate(localTodayIsoDate());
     setTrialTime("12:00");
+    setRating(null);
     setNotes("");
     setMode("form");
     setFields({});
@@ -187,6 +192,7 @@ export function AddSubscriptionScreen() {
       preset_id: selectedPreset?.id ?? null,
       name: name.trim(),
       category,
+      value_rating: rating,
       ...(notes.trim().length > 0 ? { notes: notes.trim() } : {}),
     };
     const payload = isTrial
@@ -454,6 +460,7 @@ export function AddSubscriptionScreen() {
                 value={renewalDate}
               />
             )}
+            <RatingControl onChange={setRating} value={rating} />
             <FormField
               error={fields.notes}
               label="Notes (optional)"

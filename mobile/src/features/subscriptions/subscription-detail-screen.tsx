@@ -33,8 +33,11 @@ import {
   SubscriptionCancelResponseSchema,
   SubscriptionResponseSchema,
   SubscriptionStatusUpdateRequestSchema,
+  SubscriptionUpdateRequestSchema,
   type Subscription,
+  type ValueRating,
 } from "./subscriptions.schemas";
+import { RatingControl } from "./rating-control";
 
 function describeError(error: unknown): string {
   if (error instanceof ApiNetworkError) return error.message;
@@ -98,6 +101,20 @@ export function SubscriptionDetailScreen() {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(SubscriptionStatusUpdateRequestSchema.parse({ status })),
+        },
+        { authenticated: true },
+      ),
+  });
+
+  const rateSubscription = useMutation({
+    mutationFn: (value_rating: ValueRating | null) =>
+      apiRequest(
+        `/subscriptions/${encodeURIComponent(subscriptionId ?? "")}`,
+        SubscriptionResponseSchema,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(SubscriptionUpdateRequestSchema.parse({ value_rating })),
         },
         { authenticated: true },
       ),
@@ -248,6 +265,22 @@ export function SubscriptionDetailScreen() {
     );
   };
 
+  const saveRating = (nextRating: ValueRating | null) => {
+    if (rateSubscription.isPending || nextRating === subscription?.value_rating) return;
+    void rateSubscription
+      .mutateAsync(nextRating)
+      .then(async (updated) => {
+        if (updated) {
+          queryClient.setQueryData(
+            QUERY_KEYS.subscription(subscriptionId ?? ""),
+            updated,
+          );
+        }
+        await refreshAll();
+      })
+      .catch((error) => handleApiFailure(error, "Couldn't save rating"));
+  };
+
   const openCancelUrl = async (url: string) => {
     if (!isHttpsUrl(url)) return;
     try {
@@ -263,7 +296,11 @@ export function SubscriptionDetailScreen() {
       ? subscription.cancel_url_override
       : null;
 
-  const isBusy = pauseResume.isPending || cancelSubscription.isPending || deleteSubscription.isPending;
+  const isBusy =
+    pauseResume.isPending ||
+    cancelSubscription.isPending ||
+    deleteSubscription.isPending ||
+    rateSubscription.isPending;
   const isCanceled = subscription?.status === "canceled";
 
   return (
@@ -386,13 +423,21 @@ export function SubscriptionDetailScreen() {
                   ? `Canceled ${formatInstant(subscription.canceled_at)}`
                   : statusLabel(subscription)}
               />
-              {subscription.value_rating ? (
-                <DetailRow
-                  label="Your rating"
-                  value={subscription.value_rating.charAt(0).toUpperCase() + subscription.value_rating.slice(1)}
-                />
-              ) : null}
             </View>
+
+            {!isCanceled ? (
+              <View style={styles.card}>
+                <RatingControl
+                  disabled={isBusy}
+                  label="Your rating"
+                  onChange={saveRating}
+                  value={subscription.value_rating}
+                />
+                {rateSubscription.isPending ? (
+                  <Text style={styles.ratingSaving}>Saving rating…</Text>
+                ) : null}
+              </View>
+            ) : null}
 
             {!isCanceled ? (
               <View style={styles.actions}>
@@ -632,6 +677,7 @@ const styles = StyleSheet.create({
   badge: { backgroundColor: colors.input, borderRadius: radii.pill, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { color: colors.text, fontSize: 11, fontWeight: "700" },
   category: { color: colors.mutedText, fontSize: 13, marginTop: 4 },
+  ratingSaving: { color: colors.mutedText, fontSize: 12, marginTop: -6 },
   notes: { color: colors.text, fontSize: 14, lineHeight: 20, marginTop: 12 },
   sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 8 },
   detailRow: {

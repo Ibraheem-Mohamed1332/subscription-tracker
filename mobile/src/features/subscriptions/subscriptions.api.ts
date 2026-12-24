@@ -87,6 +87,13 @@ export function resolveCancelUrl(
   return isHttpsUrl(preset?.cancel_url) ? preset.cancel_url : null;
 }
 
+export function ratingLabel(rating: "essential" | "occasional" | "unused" | null): string {
+  if (rating === "essential") return "Essential";
+  if (rating === "occasional") return "Occasional";
+  if (rating === "unused") return "Unused";
+  return "Unrated";
+}
+
 export function formatBillingCycle(cycle: "monthly" | "yearly" | null): string {
   return cycle === "yearly" ? "yearly" : cycle === "monthly" ? "monthly" : "—";
 }

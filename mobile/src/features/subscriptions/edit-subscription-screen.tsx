@@ -32,7 +32,9 @@ import {
   SubscriptionResponseSchema,
   SubscriptionUpdateRequestSchema,
   type Subscription,
+  type ValueRating,
 } from "./subscriptions.schemas";
+import { RatingControl } from "./rating-control";
 
 interface FormErrors {
   name?: string;
@@ -155,6 +157,7 @@ function EditForm({
   const initialTrialParts = isoInstantToLocalParts(subscription.trial_ends_at);
   const [trialDate, setTrialDate] = useState(initialTrialParts.date);
   const [trialTime, setTrialTime] = useState(initialTrialParts.time);
+  const [rating, setRating] = useState<ValueRating | null>(subscription.value_rating);
   const [notes, setNotes] = useState(subscription.notes ?? "");
   const [fields, setFields] = useState<FormErrors>({});
   const [error, setError] = useState<unknown>(null);
@@ -210,6 +213,7 @@ function EditForm({
     if (category !== subscription.category) payload.category = category;
     const normalizedNotes = notes.trim().length > 0 ? notes.trim() : null;
     if (normalizedNotes !== subscription.notes) payload.notes = normalizedNotes;
+    if (rating !== subscription.value_rating) payload.value_rating = rating;
 
     if (subscription.is_trial) {
       if (price.minor !== subscription.post_trial_price_minor) payload.post_trial_price_minor = price.minor;
@@ -338,6 +342,7 @@ function EditForm({
             value={renewalDate}
           />
         )}
+        <RatingControl onChange={setRating} value={rating} />
         <FormField
           error={fields.notes}
           label="Notes (optional)"
