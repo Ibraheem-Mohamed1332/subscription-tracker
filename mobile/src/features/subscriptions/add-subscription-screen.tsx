@@ -5,6 +5,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -13,6 +14,7 @@ import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiHttpError, ApiNetworkError, apiRequest } from "../../shared/api/client";
 import { DatePickerField, localTodayIsoDate } from "../../shared/components/date-picker";
+import { localDateTimeToUtcIso } from "../../shared/dates";
 import {
   ErrorBanner,
   FormField,
@@ -36,6 +38,7 @@ interface FormErrors {
   category?: string;
   price?: string;
   current_period_end?: string;
+  trial_ends_at?: string;
   billing_cycle?: string;
   notes?: string;
 }
@@ -61,10 +64,12 @@ function mapServerErrors(error: unknown): FormErrors {
       detail.field === "name" ||
       detail.field === "category" ||
       detail.field === "current_period_end" ||
+      detail.field === "trial_ends_at" ||
       detail.field === "billing_cycle" ||
+      detail.field === "post_trial_cycle" ||
       detail.field === "notes"
     ) {
-      result[detail.field] = detail.message;
+      result[detail.field === "post_trial_cycle" ? "billing_cycle" : detail.field] = detail.message;
     }
   }
   return result;
@@ -82,11 +87,14 @@ export function AddSubscriptionScreen() {
   const [presetCategory, setPresetCategory] = useState<string | null>(null);
   const deferredSearch = useDeferredValue(presetSearch.trim());
 
+  const [isTrial, setIsTrial] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Entertainment");
   const [priceInput, setPriceInput] = useState("");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("monthly");
   const [renewalDate, setRenewalDate] = useState(localTodayIsoDate);
+  const [trialDate, setTrialDate] = useState(localTodayIsoDate);
+  const [trialTime, setTrialTime] = useState("12:00");
   const [notes, setNotes] = useState("");
   const [fields, setFields] = useState<FormErrors>({});
   const [error, setError] = useState<unknown>(null);
@@ -128,6 +136,7 @@ export function AddSubscriptionScreen() {
       ? preset.category
       : "Other";
     setCategory(presetCategoryValue);
+    setIsTrial(false);
     setMode("form");
     setFields({});
     setError(null);
@@ -135,11 +144,14 @@ export function AddSubscriptionScreen() {
 
   const chooseManual = () => {
     setSelectedPreset(null);
+    setIsTrial(false);
     setName("");
     setCategory("Other");
     setPriceInput("");
     setBillingCycle("monthly");
     setRenewalDate(localTodayIsoDate());
+    setTrialDate(localTodayIsoDate());
+    setTrialTime("12:00");
     setNotes("");
     setMode("form");
     setFields({});
@@ -156,7 +168,13 @@ export function AddSubscriptionScreen() {
     }
     const price = parseMoneyToMinor(priceInput, currencyCode);
     if (!price.ok) nextFields.price = price.message;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalDate)) {
+    let trialEndsAt: string | null = null;
+    if (isTrial) {
+      trialEndsAt = localDateTimeToUtcIso(trialDate, trialTime);
+      if (!trialEndsAt) {
+        nextFields.trial_ends_at = "Enter a valid trial end date and time (HH:MM).";
+      }
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalDate)) {
       nextFields.current_period_end = "Choose a renewal date.";
     }
     if (Object.keys(nextFields).length > 0 || !price.ok) {
@@ -165,16 +183,27 @@ export function AddSubscriptionScreen() {
     }
     setFields({});
 
-    const payload = {
-      is_trial: false,
+    const base = {
       preset_id: selectedPreset?.id ?? null,
       name: name.trim(),
       category,
-      price_minor: price.minor,
-      billing_cycle: billingCycle,
-      current_period_end: renewalDate,
       ...(notes.trim().length > 0 ? { notes: notes.trim() } : {}),
     };
+    const payload = isTrial
+      ? {
+          ...base,
+          is_trial: true as const,
+          trial_ends_at: trialEndsAt as string,
+          post_trial_price_minor: price.minor,
+          post_trial_cycle: billingCycle,
+        }
+      : {
+          ...base,
+          is_trial: false as const,
+          price_minor: price.minor,
+          billing_cycle: billingCycle,
+          current_period_end: renewalDate,
+        };
     const parsed = SubscriptionCreateRequestSchema.safeParse(payload);
     if (!parsed.success) {
       const next: FormErrors = {};
@@ -182,8 +211,9 @@ export function AddSubscriptionScreen() {
         const field = issue.path[0];
         if (field === "name") next.name = issue.message;
         if (field === "category") next.category = issue.message;
-        if (field === "price_minor") next.price = issue.message;
+        if (field === "price_minor" || field === "post_trial_price_minor") next.price = issue.message;
         if (field === "current_period_end") next.current_period_end = issue.message;
+        if (field === "trial_ends_at") next.trial_ends_at = issue.message;
       }
       setFields(next);
       return;
@@ -336,6 +366,24 @@ export function AddSubscriptionScreen() {
                 Using preset: {selectedPreset.name}. Price is entered by you.
               </Text>
             ) : null}
+            <View style={styles.trialRow}>
+              <View style={styles.trialText}>
+                <Text style={styles.trialLabel}>Free trial</Text>
+                <Text style={styles.trialHelper}>
+                  Track the trial now; its expected price counts as potential spend, not current spend.
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Free trial"
+                onValueChange={(value) => {
+                  setIsTrial(value);
+                  setFields({});
+                }}
+                thumbColor={colors.surface}
+                trackColor={{ false: colors.disabled, true: colors.primary }}
+                value={isTrial}
+              />
+            </View>
             <FormField
               autoCapitalize="words"
               error={fields.name}
@@ -355,19 +403,21 @@ export function AddSubscriptionScreen() {
             <FormField
               error={fields.price}
               helper={
-                digits === 0
-                  ? `Enter the amount in ${currencyCode}. ${currencyCode} has no decimal places.`
-                  : `Enter the amount in ${currencyCode}. Up to ${digits} decimal places; use a dot, not a comma.`
+                isTrial
+                  ? `Expected price after the trial in ${currencyCode}. Up to ${digits} decimal place${digits === 1 ? "" : "s"}; use a dot, not a comma.`
+                  : digits === 0
+                    ? `Enter the amount in ${currencyCode}. ${currencyCode} has no decimal places.`
+                    : `Enter the amount in ${currencyCode}. Up to ${digits} decimal places; use a dot, not a comma.`
               }
               keyboardType="decimal-pad"
-              label="Price"
+              label={isTrial ? "Price after trial" : "Price"}
               onChangeText={setPriceInput}
               placeholder={digits === 0 ? "0" : "0.00"}
               value={priceInput}
             />
             <SelectField
               error={fields.billing_cycle}
-              label="Billing cycle"
+              label={isTrial ? "Billing cycle after trial" : "Billing cycle"}
               onChange={(value) => setBillingCycle(value as "monthly" | "yearly")}
               options={[
                 { value: "monthly", label: "Monthly" },
@@ -375,13 +425,35 @@ export function AddSubscriptionScreen() {
               ]}
               value={billingCycle}
             />
-            <DatePickerField
-              error={fields.current_period_end}
-              helper="The date of the next charge, as a calendar date."
-              label="Next renewal date"
-              onChange={(value) => setRenewalDate(value)}
-              value={renewalDate}
-            />
+            {isTrial ? (
+              <>
+                <DatePickerField
+                  error={fields.trial_ends_at}
+                  helper={`Trial ends at ${trialTime || "--:--"} local time. Saved as a UTC instant.`}
+                  label="Trial end date"
+                  onChange={(value) => setTrialDate(value)}
+                  value={trialDate}
+                />
+                <FormField
+                  autoCapitalize="none"
+                  error={fields.trial_ends_at}
+                  helper="24-hour local time, e.g. 14:30."
+                  label="Trial end time"
+                  maxLength={5}
+                  onChangeText={setTrialTime}
+                  placeholder="HH:MM"
+                  value={trialTime}
+                />
+              </>
+            ) : (
+              <DatePickerField
+                error={fields.current_period_end}
+                helper="The date of the next charge, as a calendar date."
+                label="Next renewal date"
+                onChange={(value) => setRenewalDate(value)}
+                value={renewalDate}
+              />
+            )}
             <FormField
               error={fields.notes}
               label="Notes (optional)"
@@ -511,6 +583,18 @@ const styles = StyleSheet.create({
     padding: spacing.section,
   },
   selectedNote: { color: colors.mutedText, fontSize: 13, marginBottom: 14 },
+  trialRow: {
+    alignItems: "center",
+    backgroundColor: colors.input,
+    borderRadius: radii.input,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginBottom: 16,
+    padding: spacing.medium,
+  },
+  trialText: { flex: 1, marginRight: 12 },
+  trialLabel: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  trialHelper: { color: colors.mutedText, fontSize: 12, lineHeight: 17, marginTop: 2 },
   notesInput: { minHeight: 84, paddingTop: 12, textAlignVertical: "top" },
   changeButton: { alignItems: "center", justifyContent: "center", marginTop: 12, minHeight: 48 },
   changeText: { color: colors.primary, fontSize: 14, fontWeight: "700" },

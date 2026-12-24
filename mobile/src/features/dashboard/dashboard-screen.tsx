@@ -18,6 +18,7 @@ import {
   QUERY_KEYS,
   type Subscription,
 } from "../subscriptions/subscriptions.schemas";
+import { trialDaysLeftLabel } from "../subscriptions/subscriptions.api";
 
 function describeError(error: unknown): string {
   if (error instanceof ApiNetworkError) return error.message;
@@ -203,7 +204,7 @@ export function DashboardScreen() {
                   <SubscriptionRow
                     currencyCode={dashboard.currency_code}
                     detail={subscription.trial_ends_at
-                      ? `Trial ends ${trialEndLabel(subscription.trial_ends_at)}`
+                      ? `Trial ends ${trialEndLabel(subscription.trial_ends_at)}${trialDaysLeftLabel(subscription.trial_ends_at) ? ` · ${trialDaysLeftLabel(subscription.trial_ends_at)}` : ""}`
                       : "Trial ending soon"}
                     key={subscription.id}
                     onPress={() =>

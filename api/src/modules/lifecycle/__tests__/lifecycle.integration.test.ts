@@ -236,6 +236,62 @@ test("Trial converts exactly once across two concurrent ticks", async () => {
   assert.equal(final.trial_ends_at, null);
 });
 
+test("expired trial becomes active paid spend on the dashboard exactly once", async () => {
+  const email = `trial-dashboard-${randomUUID()}@example.test`;
+  testEmails.push(email);
+  const user = await register(email, "UTC");
+  const sub = await createTrialSubscription(user.access_token, {
+    name: "Converting trial",
+    trial_ends_at: "2026-01-01T00:00:00.000Z",
+    post_trial_price_minor: 2500,
+    post_trial_cycle: "monthly",
+  });
+
+  const beforeResponse = await sendJson("GET", "/api/v1/dashboard", user.access_token);
+  assert.equal(beforeResponse.status, 200);
+  const before = await beforeResponse.json() as {
+    summary: {
+      monthly_spend_minor: number;
+      annualized_spend_minor: number;
+      potential_monthly_spend_minor: number;
+      active_count: number;
+      trial_count: number;
+    };
+  };
+  assert.equal(before.summary.monthly_spend_minor, 0);
+  assert.equal(before.summary.annualized_spend_minor, 0);
+  assert.equal(before.summary.potential_monthly_spend_minor, 2500);
+  assert.equal(before.summary.active_count, 0);
+  assert.equal(before.summary.trial_count, 1);
+
+  const afterEnd = new Date("2026-02-01T12:00:00.000Z");
+  await lifecycleService.runLifecycleTick(afterEnd);
+  await lifecycleService.runLifecycleTick(afterEnd);
+
+  const converted = await getSubscription(user.access_token, sub.id);
+  assert.equal(converted.is_trial, false);
+  assert.equal(converted.status, "active");
+
+  const afterResponse = await sendJson("GET", "/api/v1/dashboard", user.access_token);
+  assert.equal(afterResponse.status, 200);
+  const after = await afterResponse.json() as {
+    summary: {
+      monthly_spend_minor: number;
+      annualized_spend_minor: number;
+      potential_monthly_spend_minor: number;
+      potential_annualized_spend_minor: number;
+      active_count: number;
+      trial_count: number;
+    };
+  };
+  assert.equal(after.summary.monthly_spend_minor, 2500);
+  assert.equal(after.summary.annualized_spend_minor, 30000);
+  assert.equal(after.summary.potential_monthly_spend_minor, 2500);
+  assert.equal(after.summary.potential_annualized_spend_minor, 30000);
+  assert.equal(after.summary.active_count, 1);
+  assert.equal(after.summary.trial_count, 0);
+});
+
 test("Canceled and paused rows are untouched", async () => {
   const email = `status-${randomUUID()}@example.test`;
   testEmails.push(email);

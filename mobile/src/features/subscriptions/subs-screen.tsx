@@ -26,6 +26,7 @@ import {
   matchesFilter,
   sortSubscriptions,
   subscriptionFilterCounts,
+  trialDaysLeftLabel,
   type SubscriptionFilter,
   type SubscriptionSort,
 } from "./subscriptions.api";
@@ -72,6 +73,7 @@ function SubscriptionCard({
     ? subscription.post_trial_cycle
     : subscription.billing_cycle;
   const dateLabel = subscription.is_trial ? "Trial ends" : "Renews";
+  const daysLeft = subscription.is_trial ? trialDaysLeftLabel(subscription.trial_ends_at) : null;
 
   return (
     <Pressable
@@ -94,7 +96,7 @@ function SubscriptionCard({
           {subscription.is_trial ? <Text style={styles.meta}>after trial</Text> : null}
         </View>
         <Text style={styles.date}>
-          {dateLabel} {subscription.current_period_end}
+          {dateLabel} {subscription.current_period_end}{daysLeft ? ` · ${daysLeft}` : ""}
         </Text>
       </View>
     </Pressable>

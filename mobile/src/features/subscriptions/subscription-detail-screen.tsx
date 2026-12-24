@@ -26,6 +26,7 @@ import {
   invalidateSubscriptionData,
   isHttpsUrl,
   resolveCancelUrl,
+  trialDaysLeftLabel,
 } from "./subscriptions.api";
 import {
   QUERY_KEYS,
@@ -367,6 +368,12 @@ export function SubscriptionDetailScreen() {
                   <DetailRow
                     label="Trial ends"
                     value={subscription.trial_ends_at ? formatInstant(subscription.trial_ends_at) : "—"}
+                  />
+                  <DetailRow
+                    label="Days left"
+                    value={subscription.status === "active"
+                      ? trialDaysLeftLabel(subscription.trial_ends_at) ?? "—"
+                      : "Trial archived"}
                   />
                   <DetailRow label="Billing starts" value={subscription.current_period_end} />
                 </>

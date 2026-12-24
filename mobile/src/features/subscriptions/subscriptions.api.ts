@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { ApiResponseError, apiRequest } from "../../shared/api/client";
+import { daysUntilInstant } from "../../shared/dates";
 import {
   PresetListResponseSchema,
   QUERY_KEYS,
@@ -88,6 +89,13 @@ export function resolveCancelUrl(
 
 export function formatBillingCycle(cycle: "monthly" | "yearly" | null): string {
   return cycle === "yearly" ? "yearly" : cycle === "monthly" ? "monthly" : "—";
+}
+
+export function trialDaysLeftLabel(instant: string | null): string | null {
+  const days = daysUntilInstant(instant);
+  if (days === null) return null;
+  if (days <= 0) return "Ends today";
+  return `${days} day${days === 1 ? "" : "s"} left`;
 }
 
 export function monthlyEquivalentMinor(subscription: Subscription): number {
