@@ -313,11 +313,34 @@ export class SubscriptionRepository {
       }
 
       assertUpdatedSubscriptionInvariant(current, input);
+
+      // Bug fix: when current_period_end changes on a paid subscription,
+      // reset billing_anchor_date to the same date.
+      let persistenceInput: SubscriptionUpdatePersistenceInput = { ...input };
+      if (
+        !current.is_trial &&
+        Object.hasOwn(input, "current_period_end") &&
+        input.current_period_end !== current.current_period_end
+      ) {
+        persistenceInput.billing_anchor_date = input.current_period_end;
+      }
+
+      // Detect changes to price, cycle, or date that require canceling
+      // pending reminders for this subscription.
+      const reminderRelevantFields = [
+        "price_minor",
+        "billing_cycle",
+        "current_period_end",
+      ] as const;
+      const shouldCancelReminders = reminderRelevantFields.some((field) =>
+        Object.hasOwn(input, field) && input[field] !== current[field],
+      );
+
       const values: unknown[] = [userId, subscriptionId];
       const assignments: string[] = [];
       for (const column of editableColumns) {
-        if (Object.hasOwn(input, column)) {
-          values.push(input[column]);
+        if (Object.hasOwn(persistenceInput, column)) {
+          values.push(persistenceInput[column]);
           assignments.push(`${column} = $${values.length}`);
         }
       }
@@ -332,6 +355,11 @@ export class SubscriptionRepository {
          RETURNING ${subscriptionColumns}`,
         values,
       );
+
+      if (shouldCancelReminders) {
+        await this.cancelPendingReminders(client, userId, subscriptionId);
+      }
+
       return result.rows[0] ?? null;
     });
   }
