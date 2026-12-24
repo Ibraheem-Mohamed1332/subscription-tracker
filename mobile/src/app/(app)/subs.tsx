@@ -1,10 +1,1 @@
-import { PlaceholderScreen } from "../../shared/components/placeholder-screen";
-
-export default function SubsRoute() {
-  return (
-    <PlaceholderScreen
-      message="Add and manage your subscriptions here."
-      title="Subs"
-    />
-  );
-}
+export { SubsScreen as default } from "../../features/subscriptions/subs-screen";

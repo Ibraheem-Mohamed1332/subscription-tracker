@@ -88,6 +88,7 @@ export default function AppTabsLayout() {
       />
       <Tabs.Screen name="add" options={{ href: null }} />
       <Tabs.Screen name="subscription/[id]" options={{ href: null }} />
+      <Tabs.Screen name="edit/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

@@ -164,6 +164,7 @@ export const QUERY_KEYS = {
   dashboard: ["dashboard"] as const,
   subscriptions: ["subscriptions"] as const,
   subscription: (id: string) => ["subscriptions", "detail", id] as const,
+  simulator: ["simulator"] as const,
   archive: ["archive"] as const,
   reminders: ["reminders"] as const,
   presets: ["presets"] as const,
