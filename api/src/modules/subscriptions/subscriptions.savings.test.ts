@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { addCycles } from "../../lib/billing-dates.js";
 import {
-  addCycles,
   estimateCumulativeSavingsMinor,
   type SavingsSubscription,
 } from "./subscriptions.savings.js";

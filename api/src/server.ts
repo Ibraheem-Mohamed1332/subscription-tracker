@@ -13,6 +13,7 @@ import { deviceRoutes } from "./modules/devices/devices.routes.js";
 import { reminderRoutes } from "./modules/reminders/reminders.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
 import { presetRoutes } from "./modules/presets/presets.routes.js";
+import { lifecycleService } from "./modules/lifecycle/lifecycle.service.js";
 import { env } from "./config/env.js";
 
 export const app = express();
@@ -65,8 +66,43 @@ app.use((_request, response) => {
 app.use(errorHandler);
 
 export function startServer(): void {
-  const server = app.listen(env.PORT);
+  const server = app.listen(env.PORT, () => {
+    console.log(
+      `server is running on PORT: http://localhost:${env.PORT} (mode:${env.NODE_ENV})`,
+    );
+    void runLifecycleTickSafe();
+  });
+
+  let lifecycleTimer: NodeJS.Timeout | null = null;
+  let lifecycleRunning = false;
+
+  async function runLifecycleTickSafe(): Promise<void> {
+    if (lifecycleRunning) {
+      return;
+    }
+    lifecycleRunning = true;
+    try {
+      const result = await lifecycleService.runLifecycleTick(new Date());
+      console.log(
+        `lifecycle tick: trials_converted=${result.trialsConverted} renewals_advanced=${result.renewalsAdvanced} reminders_created=${result.remindersCreated} errors=${result.errors}`,
+      );
+    } catch (error) {
+      console.error(
+        `lifecycle tick error: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      lifecycleRunning = false;
+    }
+  }
+
+  const TICK_INTERVAL_MS = 5 * 60 * 1000;
+  lifecycleTimer = setInterval(runLifecycleTickSafe, TICK_INTERVAL_MS);
+
   const shutdown = async (): Promise<void> => {
+    if (lifecycleTimer) {
+      clearInterval(lifecycleTimer);
+      lifecycleTimer = null;
+    }
     server.close();
     await pool.end();
   };
