@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
 import { StyleSheet, View, type ColorValue } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../../shared/theme";
 
 type TabIconName = "home" | "subs" | "insights" | "settings";
@@ -41,13 +42,19 @@ function TabIcon({ name, color }: { name: TabIconName; color: ColorValue }) {
 }
 
 export default function AppTabsLayout() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedText,
-        tabBarStyle: styles.tabBar,
+        tabBarStyle: {
+          ...styles.tabBar,
+          height: 60 + insets.bottom,
+          paddingBottom: Math.max(insets.bottom, 8),
+        },
         tabBarLabelStyle: styles.tabLabel,
       }}
     >
