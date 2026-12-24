@@ -163,11 +163,7 @@ async function parseResponse<T>(
 
 async function refreshAccessToken(rejectedAccessToken: string | null): Promise<string> {
   const currentAccessToken = getAccessToken();
-  if (
-    rejectedAccessToken !== null &&
-    currentAccessToken !== null &&
-    currentAccessToken !== rejectedAccessToken
-  ) {
+  if (currentAccessToken !== null && currentAccessToken !== rejectedAccessToken) {
     return currentAccessToken;
   }
   if (refreshPromise) {

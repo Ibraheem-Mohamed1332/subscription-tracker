@@ -30,12 +30,12 @@ Common error codes: `BAD_REQUEST` (`400`), `UNAUTHENTICATED` / `INVALID_TOKEN` /
 - `GET /api/v1/presets` (Public, `200`): Query params `category?`, `search?`, `limit?` (`1..50`, default `20`). Returns `{ "data": [Preset] }`.
 
 ### Auth & Profile
-- `POST /api/v1/auth/register` (Public, `201`): Body `{ "email", "password", "currency_code", "timezone" }`. Returns `{ "user", "access_token", "refresh_token", "token_type": "Bearer", "expires_in" }`.
+- `POST /api/v1/auth/register` (Public, `201`): Body `{ "email", "password", "currency_code", "timezone", "display_name"? }`. `display_name` is optional, trimmed, non-empty, and at most 80 characters. Returns `{ "user", "access_token", "refresh_token", "token_type": "Bearer", "expires_in" }`.
 - `POST /api/v1/auth/login` (Public, `200`): Body `{ "email", "password" }`. Returns `{ "user", "access_token", "refresh_token", "token_type": "Bearer", "expires_in" }`.
 - `POST /api/v1/auth/refresh` (Refresh token, `200`): Body `{ "refresh_token" }`. Rotates session and returns `{ "access_token", "refresh_token", "token_type": "Bearer", "expires_in" }`.
 - `POST /api/v1/auth/logout` (Refresh token, `204`): Body `{ "refresh_token" }`. Revokes session idempotently.
-- `GET /api/v1/auth/me` (Access token, `200`): Returns sanitized user `{ "id", "email", "currency_code", "timezone", "created_at" }`.
-- `PATCH /api/v1/auth/me` (Access token, `200`): Body `{ "timezone?" }`. `currency_code` is immutable after registration. Returns updated user.
+- `GET /api/v1/auth/me` (Access token, `200`): Returns sanitized user `{ "id", "email", "display_name", "currency_code", "timezone", "created_at" }`, where `display_name` is a string or `null`.
+- `PATCH /api/v1/auth/me` (Access token, `200`): Body `{ "timezone?", "display_name?" }`. `display_name` is trimmed, non-empty, and at most 80 characters. `currency_code` is immutable after registration. Returns updated user.
 
 ### Subscriptions, Simulator & Archive
 - `GET /api/v1/subscriptions` (Access token, `200`): Query `status?`, `category?`, `is_trial?`, `value_rating?`, `limit?`, `cursor?` (excludes `canceled` unless `status=canceled`). Returns `{ "data": [Subscription], "pagination": { "next_cursor", "has_more" } }`.

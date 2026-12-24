@@ -94,7 +94,11 @@ export function SignInScreen() {
   const banner = error === null ? null : bannerMessage(error);
 
   return (
-    <AuthPage activeTab="login">
+    <AuthPage
+      activeTab="login"
+      subtitle="Sign in to keep track of your upcoming renewals."
+      title="Welcome back"
+    >
       <ErrorBanner
         title={banner?.title ?? ""}
         message={banner?.message ?? ""}

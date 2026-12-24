@@ -35,7 +35,7 @@ Authentication routes are outside the authenticated navigation area. Deep links 
 ### 3.1 Registration
 
 1. User opens the unauthenticated entry route and chooses account creation.
-2. Collect email, password, currency code, and IANA timezone.
+2. Collect display name, email, password, and currency code; determine the IANA timezone from the device.
 3. Submit `POST /api/v1/auth/register`.
 4. On success, securely persist the returned access and refresh tokens, initialize the authenticated session, and route into the app.
 5. On validation or duplicate-email errors, retain safe form state and show the API error in context. Do not expose sensitive values in logs or analytics.
@@ -61,9 +61,8 @@ Do not assume refresh tokens are reusable: the backend rotates them and detects 
 
 ### 3.4 Current account
 
-- `GET /api/v1/auth/me` supplies the sanitized account record.
-- `PATCH /api/v1/auth/me` supports timezone updates only. Do not expose email or currency editing.
-- Whether timezone editing is presented in the MVP Settings screen remains a screen-spec decision; if omitted, display the current timezone as read-only.
+- `GET /api/v1/auth/me` supplies the sanitized account record, including `display_name` (string or `null`).
+- `PATCH /api/v1/auth/me` supports timezone and display-name updates. Do not expose email or currency editing; display names are trimmed, non-empty, and at most 80 characters.
 
 ## 4. Subscription management
 

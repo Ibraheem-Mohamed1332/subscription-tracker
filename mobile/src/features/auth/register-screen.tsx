@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import {
   ApiHttpError,
   ApiNetworkError,
   apiRequest,
 } from "../../shared/api/client";
+import { detectedTimezone } from "../../shared/timezones";
+import { colors } from "../../shared/theme";
 import { AuthResponseSchema, RegisterRequestSchema } from "./auth.schemas";
 import {
   AuthLink,
@@ -21,6 +23,7 @@ import {
 import { useSession } from "./session-context";
 
 interface FormErrors {
+  display_name?: string;
   email?: string;
   password?: string;
   currency_code?: string;
@@ -35,32 +38,12 @@ const currencyOptions: SelectOption[] = [
   { value: "SAR", label: "SAR · Saudi Riyal" },
 ];
 
-const commonTimezones = [
-  "UTC",
-  "Africa/Cairo",
-  "Europe/London",
-  "Europe/Paris",
-  "Asia/Riyadh",
-  "Asia/Dubai",
-  "America/New_York",
-];
-
-function detectedTimezone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-}
-
-function timezoneOptions(detected: string): SelectOption[] {
-  return [...new Set([detected, ...commonTimezones])].map((timezone) => ({
-    value: timezone,
-    label: timezone,
-  }));
-}
-
 function errorDetails(error: unknown): FormErrors {
   if (!(error instanceof ApiHttpError)) return {};
   const details: FormErrors = {};
   for (const detail of error.details) {
     if (
+      detail.field === "display_name" ||
       detail.field === "email" ||
       detail.field === "password" ||
       detail.field === "currency_code" ||
@@ -91,16 +74,17 @@ function bannerMessage(error: unknown): { title: string; message: string } {
 export function RegisterScreen() {
   const router = useRouter();
   const { establishSession } = useSession();
-  const timezoneInitial = detectedTimezone();
+  const [timezone] = useState(detectedTimezone);
+  const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [currencyCode, setCurrencyCode] = useState("EGP");
-  const [timezone, setTimezone] = useState(timezoneInitial);
   const [error, setError] = useState<unknown>(null);
   const [fields, setFields] = useState<FormErrors>({});
 
   const register = useMutation({
     mutationFn: (payload: {
+      display_name: string;
       email: string;
       password: string;
       currency_code: string;
@@ -117,6 +101,7 @@ export function RegisterScreen() {
     setFields({});
     try {
       const request = RegisterRequestSchema.safeParse({
+        display_name: displayName,
         email,
         password,
         currency_code: currencyCode,
@@ -127,6 +112,7 @@ export function RegisterScreen() {
         for (const issue of request.error.issues) {
           const field = issue.path[0];
           if (
+            field === "display_name" ||
             field === "email" ||
             field === "password" ||
             field === "currency_code" ||
@@ -149,13 +135,29 @@ export function RegisterScreen() {
   const banner = error === null ? null : bannerMessage(error);
 
   return (
-    <AuthPage activeTab="register">
+    <AuthPage
+      activeTab="register"
+      subtitle="Sign up to start tracking your subscriptions."
+      title="Create your account"
+    >
       <ErrorBanner
         title={banner?.title ?? ""}
         message={banner?.message ?? ""}
         visible={banner !== null}
       />
       <View style={styles.fields}>
+        <FormField
+          autoCapitalize="words"
+          autoComplete="name"
+          error={fields.display_name}
+          label="Name"
+          maxLength={80}
+          onChangeText={setDisplayName}
+          placeholder="Enter your name"
+          returnKeyType="next"
+          textContentType="name"
+          value={displayName}
+        />
         <FormField
           autoCapitalize="none"
           autoComplete="email"
@@ -184,18 +186,15 @@ export function RegisterScreen() {
         />
         <SelectField
           error={fields.currency_code}
-          label="Account currency"
+          helper="Currency is permanent and can't be changed after sign-up."
+          label="Currency"
           onChange={setCurrencyCode}
           options={currencyOptions}
           value={currencyCode}
         />
-        <SelectField
-          error={fields.timezone}
-          label="Time zone"
-          onChange={setTimezone}
-          options={timezoneOptions(timezoneInitial)}
-          value={timezone}
-        />
+        <Text style={styles.deviceNote}>
+          Time zone: {timezone} (from your device)
+        </Text>
       </View>
       <SubmitButton
         label="Create account"
@@ -215,5 +214,11 @@ export function RegisterScreen() {
 const styles = StyleSheet.create({
   fields: {
     marginTop: 1,
+  },
+  deviceNote: {
+    color: colors.mutedText,
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 4,
   },
 });

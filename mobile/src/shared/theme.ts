@@ -1,14 +1,20 @@
 export const colors = {
-  background: "#F2F7F7",
-  text: "#172116",
-  primary: "#AAD1FE",
-  tabTrack: "#EAF2F9",
-  input: "#FFFFFF",
-  divider: "#D3D7D7",
-  errorBackground: "#FFE8E6",
-  errorText: "#A33032",
-  mutedText: "#58675C",
-  disabled: "#DCE7EF",
+  background: "#F7F5F2",
+  surface: "#FFFFFF",
+  text: "#171717",
+  mutedText: "#6B6B6B",
+  primary: "#F26B21",
+  onPrimary: "#FFFFFF",
+  tabTrack: "#F0EDE9",
+  input: "#F8F6F3",
+  inputBorder: "#E5E0DA",
+  divider: "#E8E3DD",
+  errorBackground: "#FDECEC",
+  errorText: "#B3261E",
+  successBackground: "#E8F5EC",
+  successText: "#1F7A3D",
+  avatarBackground: "#FCE7DC",
+  disabled: "#E3DED8",
 } as const;
 
 export const spacing = {
@@ -20,8 +26,9 @@ export const spacing = {
 } as const;
 
 export const radii = {
-  input: 12,
-  button: 14,
+  input: 14,
+  card: 24,
+  button: 16,
   pill: 18,
   banner: 16,
 } as const;

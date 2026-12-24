@@ -4,6 +4,7 @@ import { pool, withTransaction } from "../../db/pool.js";
 export interface UserRecord extends QueryResultRow {
   id: string;
   email: string;
+  display_name: string | null;
   currency_code: string;
   timezone: string;
   created_at: Date;
@@ -26,6 +27,12 @@ interface NewUser {
   passwordHash: string;
   currencyCode: string;
   timezone: string;
+  displayName: string | null;
+}
+
+export interface ProfileUpdate {
+  timezone?: string;
+  displayName?: string;
 }
 
 export type RotationResult =
@@ -36,7 +43,7 @@ export type RotationResult =
 export class AuthRepository {
   async findUserByEmail(email: string): Promise<UserWithPasswordRecord | null> {
     const result = await pool.query<UserWithPasswordRecord>(
-      `SELECT id, email, password_hash, currency_code, timezone, created_at
+      `SELECT id, email, display_name, password_hash, currency_code, timezone, created_at
        FROM users
        WHERE email = $1`,
       [email],
@@ -46,7 +53,7 @@ export class AuthRepository {
 
   async findUserById(userId: string): Promise<UserRecord | null> {
     const result = await pool.query<UserRecord>(
-      `SELECT id, email, currency_code, timezone, created_at
+      `SELECT id, email, display_name, currency_code, timezone, created_at
        FROM users
        WHERE id = $1`,
       [userId],
@@ -62,10 +69,10 @@ export class AuthRepository {
   ): Promise<UserRecord> {
     return withTransaction(async (client) => {
       const result = await client.query<UserRecord>(
-        `INSERT INTO users (email, password_hash, currency_code, timezone)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id, email, currency_code, timezone, created_at`,
-        [user.email, user.passwordHash, user.currencyCode, user.timezone],
+        `INSERT INTO users (email, password_hash, currency_code, timezone, display_name)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, email, display_name, currency_code, timezone, created_at`,
+        [user.email, user.passwordHash, user.currencyCode, user.timezone, user.displayName],
       );
       const createdUser = result.rows[0];
       if (!createdUser) {
@@ -192,13 +199,14 @@ export class AuthRepository {
     });
   }
 
-  async updateTimezone(userId: string, timezone: string): Promise<UserRecord | null> {
+  async updateProfile(userId: string, update: ProfileUpdate): Promise<UserRecord | null> {
     const result = await pool.query<UserRecord>(
       `UPDATE users
-       SET timezone = $2
+       SET timezone = COALESCE($2, timezone),
+           display_name = COALESCE($3, display_name)
        WHERE id = $1
-       RETURNING id, email, currency_code, timezone, created_at`,
-      [userId, timezone],
+       RETURNING id, email, display_name, currency_code, timezone, created_at`,
+      [userId, update.timezone ?? null, update.displayName ?? null],
     );
     return result.rows[0] ?? null;
   }

@@ -10,6 +10,7 @@ interface AuthResponseBody {
   user: {
     id: string;
     email: string;
+    display_name: string | null;
     currency_code: string;
     timezone: string;
     created_at: string;
@@ -68,10 +69,12 @@ test("health and authentication lifecycle", async () => {
     password,
     currency_code: "USD",
     timezone: "UTC",
+    display_name: "  Maya Lin  ",
   });
   assert.equal(registration.status, 201);
   const registered = await registration.json() as AuthResponseBody;
   assert.equal(registered.user.email, email);
+  assert.equal(registered.user.display_name, "Maya Lin");
   assert.ok(registered.access_token.length > 0);
   assert.ok(registered.refresh_token.length > 0);
 
@@ -102,11 +105,12 @@ test("health and authentication lifecycle", async () => {
       authorization: `Bearer ${registered.access_token}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({ timezone: "Africa/Cairo" }),
+    body: JSON.stringify({ timezone: "Africa/Cairo", display_name: "  Maya Updated  " }),
   });
   assert.equal(profileUpdate.status, 200);
-  const updatedProfile = await profileUpdate.json() as { timezone: string };
+  const updatedProfile = await profileUpdate.json() as { timezone: string; display_name: string | null };
   assert.equal(updatedProfile.timezone, "Africa/Cairo");
+  assert.equal(updatedProfile.display_name, "Maya Updated");
 
   const rotation = await postJson("/api/v1/auth/refresh", {
     refresh_token: registered.refresh_token,

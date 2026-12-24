@@ -53,6 +53,7 @@ export class AuthService {
           passwordHash,
           currencyCode: input.currency_code,
           timezone: input.timezone,
+          displayName: input.display_name ?? null,
         },
         randomUUID(),
         hashRefreshToken(refreshToken),
@@ -128,9 +129,13 @@ export class AuthService {
   }
 
   async updateProfile(userId: string, input: ProfileUpdateInput): Promise<UserResponse> {
-    const user = input.timezone === undefined
-      ? await this.repository.findUserById(userId)
-      : await this.repository.updateTimezone(userId, input.timezone);
+    const hasChanges = input.timezone !== undefined || input.display_name !== undefined;
+    const user = hasChanges
+      ? await this.repository.updateProfile(userId, {
+          timezone: input.timezone,
+          displayName: input.display_name,
+        })
+      : await this.repository.findUserById(userId);
     if (!user) {
       throw new AuthServiceError(401, "UNAUTHENTICATED", "User account is unavailable.");
     }
@@ -151,6 +156,7 @@ export class AuthService {
     return {
       id: user.id,
       email: user.email,
+      display_name: user.display_name,
       currency_code: user.currency_code,
       timezone: user.timezone,
       created_at: user.created_at.toISOString(),
