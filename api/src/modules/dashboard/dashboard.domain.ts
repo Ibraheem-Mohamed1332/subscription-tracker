@@ -18,6 +18,8 @@ export interface DashboardAggregation {
     annualized_spend_minor: number;
     potential_monthly_spend_minor: number;
     potential_annualized_spend_minor: number;
+    active_count: number;
+    trial_count: number;
   };
   categories: Array<{ category: string; monthly_spend_minor: number }>;
   exceptions: {
@@ -104,6 +106,8 @@ export function aggregateDashboard(
       potential_annualized_spend_minor: toSafeMinorAmount(
         BigInt(potentialMonthlySpendMinor) * 12n,
       ),
+      active_count: activePaid.length,
+      trial_count: eligible.length - activePaid.length,
     },
     categories: [...categoryTotals.entries()]
       .map(([category, amount]) => ({

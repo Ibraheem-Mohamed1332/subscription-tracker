@@ -86,6 +86,8 @@ export default function AppTabsLayout() {
           tabBarIcon: ({ color }) => <TabIcon color={color} name="settings" />,
         }}
       />
+      <Tabs.Screen name="add" options={{ href: null }} />
+      <Tabs.Screen name="subscription/[id]" options={{ href: null }} />
     </Tabs>
   );
 }

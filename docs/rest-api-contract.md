@@ -50,7 +50,7 @@ Common error codes: `BAD_REQUEST` (`400`), `UNAUTHENTICATED` / `INVALID_TOKEN` /
 
 ### Dashboard, Reminders & Devices
 - `GET /api/v1/dashboard` (Access token, `200`): Returns `{ "currency_code", "summary", "categories", "exceptions" }` scoped to the authenticated user's `user_id` and immutable `currency_code` (subscriptions inherit the user's currency; monetary amounts are integer minor units):
-  - `summary`: `{ "monthly_spend_minor", "annualized_spend_minor", "potential_monthly_spend_minor", "potential_annualized_spend_minor" }` normalized by billing cycle (active paid for current spend; active paid + active trial for potential spend; excluding `canceled`).
+  - `summary`: `{ "monthly_spend_minor", "annualized_spend_minor", "potential_monthly_spend_minor", "potential_annualized_spend_minor", "active_count", "trial_count" }` normalized by billing cycle (active paid for current spend; active paid + active trial for potential spend; excluding `canceled`). `active_count` is the count of active paid subscriptions and `trial_count` is the count of active trial subscriptions.
   - `categories`: Array of `{ "category", "monthly_spend_minor" }` in deterministic order.
   - `exceptions`: `{ "expiring_trials": [Subscription], "upcoming_renewals": [Subscription], "low_value_subscriptions": [Subscription] }`. Upcoming renewals use the inclusive user's-local-calendar-date range `[today, today + 7 days]`, matching the 7-day renewal reminder window; expiring trials use the time-based range `[now, now + 7 days)`. Paused and canceled subscriptions are excluded from both exception lists.
 - `GET /api/v1/reminders` (Access token, `200`): Query `unread_only?`, `limit?`, `cursor?`. Returns `{ "data": [Reminder], "pagination": { "next_cursor", "has_more" } }`.

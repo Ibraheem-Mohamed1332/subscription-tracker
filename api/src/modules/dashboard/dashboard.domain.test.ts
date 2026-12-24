@@ -91,6 +91,8 @@ test("dashboard normalizes integer minor amounts and separates active spend from
     annualized_spend_minor: 18000,
     potential_monthly_spend_minor: 2500,
     potential_annualized_spend_minor: 30000,
+    active_count: 2,
+    trial_count: 1,
   });
   assert.deepEqual(result.categories, [
     { category: "Productivity", monthly_spend_minor: 1001 },

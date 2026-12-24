@@ -7,6 +7,8 @@ export const DashboardSummarySchema = z.strictObject({
   annualized_spend_minor: MoneyMinorSchema,
   potential_monthly_spend_minor: MoneyMinorSchema,
   potential_annualized_spend_minor: MoneyMinorSchema,
+  active_count: z.number().int().min(0),
+  trial_count: z.number().int().min(0),
 });
 
 export const DashboardCategorySchema = z.strictObject({

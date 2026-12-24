@@ -27,6 +27,8 @@ interface DashboardResponseBody {
     annualized_spend_minor: number;
     potential_monthly_spend_minor: number;
     potential_annualized_spend_minor: number;
+    active_count: number;
+    trial_count: number;
   };
   categories: Array<{ category: string; monthly_spend_minor: number }>;
   exceptions: {
@@ -93,6 +95,8 @@ test("dashboard aggregates owned subscriptions and excludes paused and canceled 
     annualized_spend_minor: 0,
     potential_monthly_spend_minor: 0,
     potential_annualized_spend_minor: 0,
+    active_count: 0,
+    trial_count: 0,
   });
   assert.deepEqual(emptyDashboard.categories, []);
   assert.deepEqual(emptyDashboard.exceptions, {
@@ -184,6 +188,8 @@ test("dashboard aggregates owned subscriptions and excludes paused and canceled 
     annualized_spend_minor: 18000,
     potential_monthly_spend_minor: 2500,
     potential_annualized_spend_minor: 30000,
+    active_count: 2,
+    trial_count: 1,
   });
   assert.deepEqual(dashboard.categories, [
     { category: "Productivity", monthly_spend_minor: 1001 },

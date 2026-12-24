@@ -18,7 +18,8 @@ INSERT INTO service_presets (slug, name, icon, category, cancel_url, last_verifi
   ('xbox-game-pass', 'Xbox Game Pass', 'xbox', 'Gaming', NULL, NULL),
   ('hulu', 'Hulu', 'hulu', 'Entertainment', NULL, NULL),
   ('paramount-plus', 'Paramount+', 'paramount', 'Entertainment', NULL, NULL),
-  ('notion', 'Notion', 'notion', 'Productivity', NULL, NULL)
+  ('notion', 'Notion', 'notion', 'Productivity', NULL, NULL),
+  ('figma', 'Figma', 'figma', 'Productivity', NULL, NULL)
 ON CONFLICT (slug) DO UPDATE SET
   name = EXCLUDED.name,
   icon = EXCLUDED.icon,
